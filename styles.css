@@ -3850,8 +3850,9 @@ button.buddy-path-chest {
   gap: 10px;
 }
 
-.path-list-item > span:last-child {
+.path-list-text {
   display: grid;
+  flex: 1;
   min-width: 0;
 }
 

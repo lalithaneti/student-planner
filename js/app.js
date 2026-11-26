@@ -941,7 +941,8 @@
   }
 
   // The names to go with the stones' numbers, hidden until asked for so a busy week stays calm.
-  // Each has a checkbox too, for a stone that has scrolled out of view.
+  // Each has a checkbox too, for a stone that has scrolled out of view, and the same ⋯ menu as the
+  // other lists (edit, skip a date, delete).
   function renderPathList(stones) {
     if (stones.length === 0) {
       return '';
@@ -955,10 +956,11 @@
       return `<li class="path-list-item is-${status}" style="--class-color: ${itemColor(item)}">
           ${renderCheckbox(item)}
           <span class="path-stone-mini" aria-hidden="true">${index + 1}</span>
-          <span>
+          <span class="path-list-text">
             <strong>${escapeHtml(item.assignment.title)}</strong>
             <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${statusText}</span>
           </span>
+          ${renderMenu(item)}
         </li>`;
     });
     return `${toggle}<ol class="path-list">${rows.join('')}</ol>`;
