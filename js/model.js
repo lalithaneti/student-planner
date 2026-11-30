@@ -953,6 +953,124 @@ const PlannerModel = (() => {
     return { assignments, exams, classSoon };
   }
 
+  // ---------- Importing a calendar file ----------
+  // Canvas's calendar feed and Google Calendar's export are .ics files: plain text with one
+  // BEGIN:VEVENT ... END:VEVENT block per item. Long lines are folded onto the next line
+  // with a leading space, and commas, semicolons, and new lines in text are escaped.
+
+  const ICS_ESCAPES = { n: '\n', N: '\n', ',': ',', ';': ';', '\\': '\\' };
+
+  function unescapeIcsText(text) {
+    return text.replace(/\\([nN,;\\])/g, (_, character) => ICS_ESCAPES[character]).trim();
+  }
+
+  // "20261130T235900Z" (UTC, shown in this computer's time zone), "20261130T235900" (local),
+  // or "20261130" (all day, which Canvas uses for 11:59 PM) → { date, time }. null if unreadable.
+  function readIcsMoment(value, isAllDay) {
+    const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z?))?$/.exec(value.trim());
+    if (!match) {
+      return null;
+    }
+    const [, year, month, day, hours, minutes, utc] = match;
+    if (isAllDay || hours === undefined) {
+      return { date: `${year}-${month}-${day}`, time: '23:59' };
+    }
+    if (utc) {
+      const local = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hours), Number(minutes)));
+      return { date: toDateKey(local), time: `${pad(local.getHours())}:${pad(local.getMinutes())}` };
+    }
+    return { date: `${year}-${month}-${day}`, time: `${hours}:${minutes}` };
+  }
+
+  // Every item in an .ics file as { uid, title, date, time, link, repeats }, in file order.
+  // Items without a name or a readable start are left out.
+  function readCalendarFile(text) {
+    const lines = text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+    const items = [];
+    let current = null;
+    for (const line of lines) {
+      if (line === 'BEGIN:VEVENT') {
+        current = {};
+      } else if (line === 'END:VEVENT' && current) {
+        if (current.title && current.start) {
+          items.push({
+            uid: current.uid || '',
+            title: current.title,
+            date: current.start.date,
+            time: current.start.time,
+            link: current.link && isValidLink(current.link) ? current.link : '',
+            repeats: Boolean(current.repeats),
+          });
+        }
+        current = null;
+      } else if (current) {
+        const colon = line.indexOf(':');
+        if (colon === -1) {
+          continue;
+        }
+        const [name, ...parameters] = line.slice(0, colon).split(';');
+        const value = line.slice(colon + 1);
+        if (name === 'SUMMARY') {
+          current.title = unescapeIcsText(value);
+        } else if (name === 'UID') {
+          current.uid = value.trim();
+        } else if (name === 'URL') {
+          current.link = value.trim();
+        } else if (name === 'RRULE') {
+          current.repeats = true;
+        } else if (name === 'DTSTART') {
+          current.start = readIcsMoment(value, parameters.includes('VALUE=DATE'));
+        }
+      }
+    }
+    return items;
+  }
+
+  // Letters and digits only, lowercased: "MATH 241" and "[math241 AL1]" compare alike.
+  function squash(text) {
+    return text.toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  // Canvas ends each title with its course in brackets: "HW 5 [MATH 241 AL1 Fall 2026]".
+  // Returns the title without that, and the class whose name the brackets contain (or null).
+  function guessImportClass(title, classes) {
+    const match = /^(.*?)\s*\[([^\]]+)\]\s*$/.exec(title);
+    const courseText = squash(match ? match[2] : title);
+    const plannerClass = classes.find((candidate) => squash(candidate.name) && courseText.includes(squash(candidate.name)));
+    return { title: match && match[1] ? match[1] : title, classId: plannerClass ? plannerClass.id : null };
+  }
+
+  // Sorts a calendar file's items for the import preview: `fresh` (each with a guessed class)
+  // can be added; the rest are counted. Already in the planner means imported before (same
+  // uid) or an assignment with the same name and due date.
+  function sortCalendarItems(state, items) {
+    const semester = currentSemesterOf(state);
+    const classes = state.classes.filter((plannerClass) => plannerClass.semesterId === state.currentSemesterId);
+    const assignments = state.assignments.filter((assignment) => assignment.semesterId === state.currentSemesterId);
+    const importedUids = new Set(assignments.map((assignment) => assignment.importUid).filter(Boolean));
+    const existing = new Set(
+      assignments.filter((assignment) => assignment.kind === 'once').map((assignment) => `${squash(assignment.title)}|${assignment.dueDate}`),
+    );
+    const result = { fresh: [], alreadyAdded: 0, outsideSemester: 0, repeating: 0 };
+    const seenInFile = new Set();
+    for (const item of items) {
+      const guess = guessImportClass(item.title, classes);
+      const key = `${squash(guess.title)}|${item.date}`;
+      if (item.repeats) {
+        result.repeating += 1;
+      } else if (item.date < semester.startDate || item.date > semester.endDate) {
+        result.outsideSemester += 1;
+      } else if ((item.uid && importedUids.has(item.uid)) || existing.has(key) || seenInFile.has(key)) {
+        result.alreadyAdded += 1;
+      } else {
+        seenInFile.add(key);
+        result.fresh.push({ ...item, title: guess.title.slice(0, 100), classId: guess.classId });
+      }
+    }
+    result.fresh.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return result;
+  }
+
   // ---------- Class pages ----------
 
   // Everything about one class for its page: its work this semester (overdue, upcoming, and how
@@ -1187,6 +1305,9 @@ const PlannerModel = (() => {
     shiftedMoment,
     remindersBetween,
     headsUp,
+    readCalendarFile,
+    guessImportClass,
+    sortCalendarItems,
     formatTimeRange,
     describeWeather,
     weatherUrl,

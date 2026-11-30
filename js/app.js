@@ -123,6 +123,7 @@
     timeErrors: document.getElementById('time-errors'),
     chestDialog: document.getElementById('chest-dialog'),
     shopDialog: document.getElementById('shop-dialog'),
+    importDialog: document.getElementById('import-dialog'),
     backupStatus: document.getElementById('backup-status'),
     restoreBackupInput: document.getElementById('restore-backup'),
     quickAddDialog: document.getElementById('quick-add-dialog'),
@@ -4323,6 +4324,194 @@
     applyChange(`Added “${assignment.title}” for ${model.formatDate(assignment.dueDate)}.`, () => state.assignments.push(assignment));
   }
 
+  // ---------- Importing a calendar file ----------
+  // Choose an .ics file (from Canvas or Google Calendar), look over what's new in a preview,
+  // and add the ticked items as one-time assignments. Each remembers its item's id in the file
+  // (importUid), so importing the same file again adds nothing twice.
+
+  // null before a file is chosen; then { fileName, sorted, picks: [{ checked, classId }] }.
+  let importPreview = null;
+  let importError = '';
+
+  function openImportDialog() {
+    importPreview = null;
+    importError = '';
+    renderImportDialog();
+    elements.importDialog.showModal();
+  }
+
+  function classOptionsFor(selectedId, firstLabel = 'No class') {
+    const options = currentClasses().map(
+      (plannerClass) => `<option value="${plannerClass.id}" ${plannerClass.id === selectedId ? 'selected' : ''}>${escapeHtml(plannerClass.name)}</option>`,
+    );
+    return `<option value="">${firstLabel}</option>${options.join('')}`;
+  }
+
+  // "3 already in your planner · 12 outside Fall 2026 · 2 repeating events": what was left out.
+  function importSkippedText(sorted) {
+    const parts = [];
+    if (sorted.alreadyAdded > 0) {
+      parts.push(`${sorted.alreadyAdded} already in your planner`);
+    }
+    if (sorted.outsideSemester > 0) {
+      parts.push(`${sorted.outsideSemester} outside ${escapeHtml(currentSemester().name)}`);
+    }
+    if (sorted.repeating > 0) {
+      parts.push(`${sorted.repeating} repeating event${sorted.repeating === 1 ? '' : 's'} (like a weekly lecture)`);
+    }
+    return parts.length > 0 ? `<p class="hint">Left out: ${parts.join(' · ')}.</p>` : '';
+  }
+
+  function importButtonText() {
+    const count = importPreview.picks.filter((pick) => pick.checked).length;
+    return count === 0 ? 'Import' : `Import ${count} assignment${count === 1 ? '' : 's'}`;
+  }
+
+  function renderImportDialog() {
+    const heading = '<h2 id="import-heading">Import a calendar file</h2>';
+    if (!importPreview) {
+      elements.importDialog.innerHTML = `
+        ${heading}
+        <p class="hint">Adds the file’s items as assignments. You’ll see everything first and can untick what you don’t want.</p>
+        <ul class="import-steps hint">
+          <li><strong>Canvas:</strong> Calendar → Calendar Feed (bottom right) → open the link to download the file.</li>
+          <li><strong>Google Calendar:</strong> Settings → Import &amp; export → Export, then unzip it.</li>
+        </ul>
+        <label class="primary-button file-button">
+          Choose a calendar file (.ics)…
+          <input type="file" id="import-file" accept=".ics,text/calendar" />
+        </label>
+        <p class="form-errors" role="alert">${escapeHtml(importError)}</p>
+        <div class="button-row"><button type="button" class="text-button" data-import="cancel">Cancel</button></div>`;
+      return;
+    }
+    const { fileName, sorted, picks } = importPreview;
+    if (sorted.fresh.length === 0) {
+      elements.importDialog.innerHTML = `
+        ${heading}
+        <p>Nothing new to add from <strong>${escapeHtml(fileName)}</strong>.</p>
+        ${importSkippedText(sorted)}
+        <div class="button-row"><button type="button" class="primary-button" data-import="cancel">Close</button></div>`;
+      return;
+    }
+    const rows = sorted.fresh
+      .map(
+        (item, index) => `
+          <li class="import-row">
+            <label class="import-pick">
+              <input type="checkbox" data-import-index="${index}" ${picks[index].checked ? 'checked' : ''} />
+              <span>
+                <span class="import-title">${escapeHtml(item.title)}</span>
+                <span class="import-when">${model.formatDate(item.date)} · ${model.formatTime(item.time)}${isPastDue(item) ? ' · already past' : ''}</span>
+              </span>
+            </label>
+            <select data-import-class="${index}" aria-label="Class for ${escapeHtml(item.title)}">${classOptionsFor(picks[index].classId)}</select>
+          </li>`,
+      )
+      .join('');
+    elements.importDialog.innerHTML = `
+      ${heading}
+      <p>Found <strong>${sorted.fresh.length} new</strong> in ${escapeHtml(fileName)}. Things already past start unticked.</p>
+      ${importSkippedText(sorted)}
+      <div class="import-tools">
+        <button type="button" class="text-button" data-import="all">Tick all</button>
+        <button type="button" class="text-button" data-import="none">Untick all</button>
+        <label class="import-all-class">Put all under
+          <select data-import-all-class>${classOptionsFor(null, 'Choose a class…')}</select>
+        </label>
+      </div>
+      <ul class="import-rows">${rows}</ul>
+      <div class="button-row">
+        <button type="button" class="primary-button" data-import="add">${importButtonText()}</button>
+        <button type="button" class="text-button" data-import="cancel">Cancel</button>
+      </div>`;
+  }
+
+  function isPastDue(item) {
+    return item.date + item.time < `${todayKey()}${currentTime()}`;
+  }
+
+  async function readImportFile(file) {
+    let items;
+    try {
+      items = model.readCalendarFile(await file.text());
+    } catch {
+      items = [];
+    }
+    if (items.length === 0) {
+      importError = 'That file has no calendar items in it. Pick an .ics file from Canvas or Google Calendar.';
+      renderImportDialog();
+      return;
+    }
+    const sorted = model.sortCalendarItems(state, items);
+    importPreview = {
+      fileName: file.name,
+      sorted,
+      picks: sorted.fresh.map((item) => ({ checked: !isPastDue(item), classId: item.classId })),
+    };
+    renderImportDialog();
+  }
+
+  function addImportedAssignments() {
+    const chosen = importPreview.sorted.fresh.filter((_, index) => importPreview.picks[index].checked);
+    if (chosen.length === 0) {
+      return;
+    }
+    const added = chosen.map((item) => ({
+      id: newId('assignment'),
+      semesterId: state.currentSemesterId,
+      kind: 'once',
+      classId: importPreview.picks[importPreview.sorted.fresh.indexOf(item)].classId || null,
+      title: item.title,
+      link: item.link,
+      dueDate: item.date,
+      dueTime: item.time,
+      lateAllowed: true,
+      done: false,
+      ...(item.uid ? { importUid: item.uid } : {}),
+    }));
+    elements.importDialog.close();
+    currentTab = 'assignments';
+    applyChange(`Imported ${added.length} assignment${added.length === 1 ? '' : 's'}.`, () => state.assignments.push(...added));
+  }
+
+  function handleImportClick(event) {
+    const button = event.target.closest('[data-import]');
+    if (!button) {
+      return;
+    }
+    const choice = button.dataset.import;
+    if (choice === 'cancel') {
+      elements.importDialog.close();
+    } else if (choice === 'add') {
+      addImportedAssignments();
+    } else if (choice === 'all' || choice === 'none') {
+      importPreview.picks.forEach((pick) => {
+        pick.checked = choice === 'all';
+      });
+      renderImportDialog();
+    }
+  }
+
+  function handleImportChange(event) {
+    const target = event.target;
+    if (target.id === 'import-file' && target.files[0]) {
+      readImportFile(target.files[0]);
+    } else if (target.dataset.importIndex !== undefined) {
+      importPreview.picks[Number(target.dataset.importIndex)].checked = target.checked;
+      elements.importDialog.querySelector('[data-import="add"]').textContent = importButtonText();
+    } else if (target.dataset.importClass !== undefined) {
+      importPreview.picks[Number(target.dataset.importClass)].classId = target.value || null;
+    } else if (target.dataset.importAllClass !== undefined && target.value) {
+      importPreview.picks.forEach((pick) => {
+        pick.classId = target.value;
+      });
+      elements.importDialog.querySelectorAll('[data-import-class]').forEach((select) => {
+        select.value = target.value;
+      });
+    }
+  }
+
   // ---------- Backup ----------
 
   // Saves the planner to a file in the browser's Downloads, named with today's date.
@@ -5646,6 +5835,8 @@
         renderClassesTab();
       }
       renderTabs();
+    } else if (action === 'open-import') {
+      openImportDialog();
     } else if (action === 'enable-reminders') {
       enableReminderPopups();
     } else if (action === 'start-study') {
@@ -5902,6 +6093,8 @@
   document.getElementById('quick-add-cancel').addEventListener('click', () => elements.quickAddDialog.close());
   document.getElementById('download-backup').addEventListener('click', downloadBackup);
   elements.restoreBackupInput.addEventListener('change', restoreBackup);
+  elements.importDialog.addEventListener('click', handleImportClick);
+  elements.importDialog.addEventListener('change', handleImportChange);
   elements.semesterForm.addEventListener('submit', handleSemesterSubmit);
   document.getElementById('semester-cancel').addEventListener('click', () => elements.semesterDialog.close());
   elements.newSemesterForm.addEventListener('submit', handleNewSemesterSubmit);
