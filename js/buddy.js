@@ -726,19 +726,21 @@ const PlannerBuddy = (() => {
   }
 
   // ---------- Friends ----------
-  // Each challenge opened is kept in state.friends as { key, challenge }, one per friend, so it's
-  // still on the Game page later. A friend is known by the sender id in their links, or for
-  // older links by their buddy's name, species, and color.
+  // Each challenge opened is kept in state.friends as { key, challenge, weeks }, one per friend,
+  // so it's still on the Game page later: `challenge` is their latest link, and `weeks` keeps
+  // their progress ({ done, total }) from their last link for each week, for weekly results. A
+  // friend is known by the sender id in their links, or for older links by their buddy's name,
+  // species, and color.
 
   function friendKey(challenge) {
     return challenge.from ? `id:${challenge.from}` : `buddy:${challenge.name}|${challenge.species}|${challenge.color}`;
   }
 
   // Saves a friend's challenge: 'added', 'updated', 'older' (a newer one is already saved, so
-  // it's kept), 'self' (your own link, which isn't saved), or 'future' (dated after next week,
-  // from a wrong clock or an edited link, so it isn't saved). Next week is allowed because a
-  // friend's Monday can start before yours. A future link saved before this check doesn't block
-  // newer real ones.
+  // it's kept as their latest, but this week's progress is added to their record), 'self' (your
+  // own link, which isn't saved), or 'future' (dated after next week, from a wrong clock or an
+  // edited link, so it isn't saved). Next week is allowed because a friend's Monday can start
+  // before yours. A future link saved before this check doesn't block newer real ones.
   function saveFriend(state, challenge, myId, todayKey) {
     if (challenge.from && challenge.from === myId) {
       return 'self';
@@ -750,13 +752,43 @@ const PlannerBuddy = (() => {
     const key = friendKey(challenge);
     const friends = state.friends || [];
     const saved = friends.find((friend) => friend.key === key);
-    if (saved && saved.challenge.week > challenge.week && saved.challenge.week <= latestWeek) {
+    const weeks = { ...(saved ? friendWeeks(saved) : {}), [challenge.week]: { done: challenge.done, total: challenge.total } };
+    const isOlder = Boolean(saved && saved.challenge.week > challenge.week && saved.challenge.week <= latestWeek);
+    const latest = isOlder ? saved.challenge : challenge;
+    state.friends = saved
+      ? friends.map((friend) => (friend.key === key ? { key, challenge: latest, weeks } : friend))
+      : [...friends, { key, challenge, weeks }];
+    if (isOlder) {
       return 'older';
     }
-    state.friends = saved
-      ? friends.map((friend) => (friend.key === key ? { key, challenge } : friend))
-      : [...friends, { key, challenge }];
     return saved ? 'updated' : 'added';
+  }
+
+  // A friend's progress by week. Friends saved before weekly results only have their latest link.
+  function friendWeeks(friend) {
+    return friend.weeks || { [friend.challenge.week]: { done: friend.challenge.done, total: friend.challenge.total } };
+  }
+
+  // How you did against a friend in each finished week they sent a link for, newest first: 'won',
+  // 'lost', or 'tied' by percent of the week done (yours from your planner, theirs from their last
+  // link that week), plus the record. Weeks where either of you had nothing due don't count, and
+  // neither does this week until it's over.
+  function weeklyResults(state, friend, todayKey, nowTime) {
+    const thisWeek = PlannerModel.startOfWeek(todayKey);
+    const items = PlannerModel.buildDueList(state);
+    const outcome = { ahead: 'won', behind: 'lost', tied: 'tied' };
+    const weeks = Object.entries(friendWeeks(friend))
+      .filter(([week]) => week < thisWeek)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([week, theirs]) => {
+        const { done, total } = PlannerModel.buildWeek(items, week, todayKey, nowTime).progress;
+        const mine = { week, done, total };
+        const result = compareChallenges(mine, { week, ...theirs });
+        return result ? { week, result: outcome[result], mine: challengePercent(mine), theirs: challengePercent(theirs) } : null;
+      })
+      .filter(Boolean);
+    const count = (result) => weeks.filter((week) => week.result === result).length;
+    return { weeks, won: count('won'), lost: count('lost'), tied: count('tied') };
   }
 
   function removeFriend(state, key) {
@@ -1403,6 +1435,8 @@ const PlannerBuddy = (() => {
     compareChallenges,
     friendKey,
     saveFriend,
+    friendWeeks,
+    weeklyResults,
     removeFriend,
     drawBuddy,
     drawAccessory,

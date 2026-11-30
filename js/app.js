@@ -1518,25 +1518,60 @@
   }
 
   // Everyone whose challenge link you've opened, with their progress for the viewed week.
+  // For this week, how you compare so far (it counts toward the record once the week is over).
+  const SO_FAR_TEXT = { ahead: 'you’re ahead so far', behind: 'they’re ahead so far', tied: 'tied so far' };
+
+  function renderSoFar(challenge) {
+    if (!currentBuddy() || challenge.week !== model.startOfWeek(todayKey())) {
+      return '';
+    }
+    const soFar = buddy.compareChallenges(myChallenge(), challenge);
+    return soFar ? ` · ${SO_FAR_TEXT[soFar]}` : '';
+  }
+
+  const RESULT_LETTERS = { won: 'W', lost: 'L', tied: 'T' };
+  const RESULT_WORDS = { won: 'You won', lost: 'They won', tied: 'Tied' };
+  const RECENT_RESULTS = 4;
+
+  // A friend's record over finished weeks ("You 3 – Maya 2 · 1 tie") and the last few weeks as
+  // W / L / T chips; tapping a chip says the week and both percents.
+  function renderFriendRecord(friend, name) {
+    const results = buddy.weeklyResults(state, friend, todayKey(), currentTime());
+    if (results.weeks.length === 0) {
+      return '<span class="buddy-muted">No finished weeks to compare yet</span>';
+    }
+    const ties = results.tied > 0 ? ` · ${results.tied} tie${results.tied === 1 ? '' : 's'}` : '';
+    const chips = results.weeks
+      .slice(0, RECENT_RESULTS)
+      .map(({ week, result, mine, theirs }) => {
+        const text = `Week of ${weekRangeLabel(week)}: ${RESULT_WORDS[result]} (you ${mine}%, ${name} ${theirs}%)`;
+        return `<button type="button" class="result-chip is-${result}" data-action="show-result" data-result-text="${escapeHtml(text)}"
+            title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}">${RESULT_LETTERS[result]}</button>`;
+      })
+      .join('');
+    return `<span class="friend-record"><span>You ${results.won} – ${escapeHtml(name)} ${results.lost}${ties}</span><span class="result-chips">${chips}</span></span>`;
+  }
+
   function renderFriends() {
     const friends = state.friends || [];
     if (friends.length === 0) {
       return '';
     }
     const cards = friends
-      .map(({ key, challenge }) => {
+      .map(({ key, challenge, weeks }) => {
         const name = challenge.name || 'A friend';
         const progress =
           challenge.week !== weekStart
             ? `<span class="buddy-muted">Last link: week of ${weekRangeLabel(challenge.week)}</span>`
             : challenge.total === 0
               ? '<span class="buddy-muted">Nothing due this week</span>'
-              : `<span>${challenge.done} of ${challenge.total} done · <strong>${buddy.challengePercent(challenge)}%</strong></span>`;
+              : `<span>${challenge.done} of ${challenge.total} done · <strong>${buddy.challengePercent(challenge)}%</strong>${renderSoFar(challenge)}</span>`;
         return `<li class="friend-card">
             ${buddy.drawBuddy(challenge.stage, 0, 'happy', {}, challenge.color, challenge.species)}
             <span class="friend-text">
               <strong>${escapeHtml(name)}</strong>
               ${progress}
+              ${renderFriendRecord({ key, challenge, weeks }, name)}
             </span>
             <button type="button" class="text-button" data-action="remove-friend" data-key="${escapeHtml(key)}"
               aria-label="Remove ${escapeHtml(name)} from Friends">Remove</button>
@@ -1779,7 +1814,9 @@
 
   function challengeVerdict(mine, theirs) {
     if (mine.week !== theirs.week) {
-      return `This link is from the week of ${weekRangeLabel(theirs.week)}, so it can’t be compared with this week. Ask for a new one!`;
+      return theirs.week < mine.week
+        ? `This link is from the week of ${weekRangeLabel(theirs.week)}. It counts toward your weekly record with them on the Game page; ask for a new one to race this week.`
+        : `This link is from the week of ${weekRangeLabel(theirs.week)}, so it can’t be compared with this week yet.`;
     }
     const verdicts = {
       ahead: 'You’re ahead! 🎉',
@@ -1792,7 +1829,7 @@
   const FRIEND_SAVED_TEXT = {
     added: 'Saved to Friends on your Game page.',
     updated: 'Updated on your Game page.',
-    older: 'You already have a newer link from them, so your Game page keeps that one.',
+    older: 'You already have a newer link from them, so your Game page keeps that one. This week is added to your record with them.',
     self: 'This is your own link, so it isn’t saved to Friends.',
     future: 'This link is dated in a future week, so it isn’t saved to Friends.',
   };
@@ -1825,7 +1862,8 @@
     const challenge = buddy.readChallenge(match[1]);
     if (challenge) {
       const savedAs = buddy.saveFriend(state, challenge, state.challengeId, todayKey());
-      if (savedAs === 'added' || savedAs === 'updated') {
+      // An older week's link still adds that week to the record with them.
+      if (savedAs === 'added' || savedAs === 'updated' || savedAs === 'older') {
         PlannerStorage.save(state);
         render();
       }
@@ -5165,6 +5203,8 @@
       }
     } else if (action === 'visitor-hello') {
       sayVisitorHello(target);
+    } else if (action === 'show-result') {
+      showToast(target.dataset.resultText, null);
     } else if (action === 'show-trophy') {
       showToast(target.dataset.trophyText, null);
     } else if (action === 'peel-page-sticker') {

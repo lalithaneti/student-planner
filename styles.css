@@ -3856,6 +3856,58 @@ button.buddy-path-chest {
   min-width: 0;
 }
 
+/* A friend's record and recent weekly results. */
+.friend-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.85rem;
+}
+
+.result-chips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.result-chip {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* A chip's grab area is bigger than it looks, so it's easy to tap on a phone. */
+.result-chip {
+  position: relative;
+}
+
+.result-chip::before {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+}
+
+.result-chip.is-won {
+  border-color: #6fb864;
+  background: #a3dc95;
+  color: #1c2024;
+}
+
+.result-chip.is-lost {
+  border-color: #e58aa5;
+  background: #ffc4d8;
+  color: #1c2024;
+}
+
 /* ---------- Challenging a friend ---------- */
 
 .challenge-row {
