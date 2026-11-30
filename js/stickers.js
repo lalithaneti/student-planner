@@ -372,7 +372,7 @@ const PlannerStickers = (() => {
 
   // ---------- The window's sky ----------
   // The time of day is morning from 5 to 9 AM, day until 5 PM, evening until 8 PM, then night.
-  // A window in the room shows the sky for it. The shop and Decorate's tray show the daytime one.
+  // A window in the room shows the sky for it, and its curtains close at bedtime (9 PM to 7:30 AM). The shop and Decorate's tray show the daytime one.
   const WINDOW_TIMES = ['morning', 'day', 'evening', 'night'];
 
   function timeOfDayFor(hour) {
@@ -415,7 +415,15 @@ const PlannerStickers = (() => {
     },
   };
 
-  function drawWindowArt(time) {
+  // The curtains, open (tied back at the sides) or closed (meeting near the middle with a thin gap
+  // where a sliver of the sky peeks through).
+  const OPEN_CURTAINS = `<path d="M8 6 H25 C21 30 27 54 18 78 H8 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M92 6 H75 C79 30 73 54 82 78 H92 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />`;
+  const CLOSED_CURTAINS = `<path d="M8 6 H45 C43 30 46 54 43 78 H8 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M92 6 H55 C57 30 54 54 57 78 H92 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M20 8 C18 30 22 54 18 76 M34 8 C32 30 36 54 32 76 M66 8 C68 30 64 54 68 76 M80 8 C82 30 78 54 82 76" fill="none" stroke="#e58aa5" stroke-width="1.5" opacity="0.6" />`;
+
+  function drawWindowArt(time, curtainsClosed = false) {
     const sky = WINDOW_SKIES[time] || WINDOW_SKIES.day;
     return `<defs><linearGradient id="window-sky-${time}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.top}" /><stop offset="1" stop-color="${sky.bottom}" /></linearGradient>
         <clipPath id="window-glass"><rect x="19" y="15" width="62" height="56" rx="3" /></clipPath></defs>
@@ -426,8 +434,7 @@ const PlannerStickers = (() => {
       </g>
       <path d="M50 15 V71 M19 43 H81" stroke="#e8b98a" stroke-width="4" />
       <rect x="8" y="73" width="84" height="8" rx="3" fill="#e8b98a" stroke="#c98f5c" stroke-width="2.5" />
-      <path d="M8 6 H25 C21 30 27 54 18 78 H8 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
-      <path d="M92 6 H75 C79 30 73 54 82 78 H92 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
+      ${curtainsClosed ? CLOSED_CURTAINS : OPEN_CURTAINS}
       <rect x="3" y="3" width="94" height="6" rx="3" fill="#e8b98a" stroke="#c98f5c" stroke-width="2" />`;
   }
 
