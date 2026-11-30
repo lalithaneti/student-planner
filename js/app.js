@@ -108,6 +108,10 @@
   let pathListShown = loadSavedPreference(PATH_LIST_STORAGE_KEY, ['hidden', 'shown']) === 'shown';
   // The app always opens on Home.
   let currentTab = 'home';
+  // The class whose page is open on the Classes tab (null shows all classes), and the tab it was
+  // opened from by tapping a class tag (so Back returns there).
+  let openClassId = null;
+  let classPageFrom = null;
   let weekStart = model.startOfWeek(todayKey());
   // The day shown in the assignments Day view.
   let selectedDay = todayKey();
@@ -143,6 +147,8 @@
     homePanel: document.getElementById('home-panel'),
     home: document.getElementById('home'),
     assignmentsPanel: document.getElementById('assignments-panel'),
+    classesPanel: document.getElementById('classes-panel'),
+    classes: document.getElementById('classes'),
     calendarPanel: document.getElementById('calendar-panel'),
     calendar: document.getElementById('calendar'),
     buddyPanel: document.getElementById('buddy-panel'),
@@ -372,6 +378,7 @@
     renderClassOptions();
     renderTabs();
     renderDueList();
+    renderClassesTab();
     renderCalendar();
     renderHome();
     renderBuddy();
@@ -381,6 +388,7 @@
     elements.tabButtons.forEach((button) => button.setAttribute('aria-selected', String(button.dataset.tab === currentTab)));
     elements.homePanel.hidden = currentTab !== 'home';
     elements.assignmentsPanel.hidden = currentTab !== 'assignments';
+    elements.classesPanel.hidden = currentTab !== 'classes';
     elements.calendarPanel.hidden = currentTab !== 'calendar';
     elements.buddyPanel.hidden = currentTab !== 'buddy';
     document.body.classList.toggle('calendar-tab', currentTab === 'calendar');
@@ -476,8 +484,13 @@
     return item.plannerClass ? item.plannerClass.color : NO_CLASS_COLOR;
   }
 
+  // A class's tag opens its class page.
   function renderClassTag(item) {
-    return `<span class="class-tag">${item.plannerClass ? escapeHtml(item.plannerClass.name) : 'No class'}</span>`;
+    if (!item.plannerClass) {
+      return '<span class="class-tag">No class</span>';
+    }
+    const name = escapeHtml(item.plannerClass.name);
+    return `<button type="button" class="class-tag" data-action="open-class" data-class-id="${item.plannerClass.id}" aria-label="Open the ${name} class page">${name}</button>`;
   }
 
   function renderCheckbox(item) {
@@ -591,6 +604,129 @@
 
   function renderToggle(action, expanded, label) {
     return `<button type="button" class="toggle-button" data-action="${action}" aria-expanded="${expanded}">${label}</button>`;
+  }
+
+  // ---------- Classes tab ----------
+  // All of the semester's classes as cards, or one class's page: its info, progress, exams, and
+  // work (overdue first, then upcoming), with the same checkboxes and ⋯ menus as the lists.
+
+  const TAB_NAMES = { home: 'Home', assignments: 'Assignments', calendar: 'Calendar', buddy: 'Study Buddy' };
+
+  function renderClassesTab() {
+    const plannerClass = currentClasses().find((candidate) => candidate.id === openClassId);
+    if (!plannerClass) {
+      openClassId = null;
+    }
+    elements.classes.innerHTML = plannerClass ? renderClassPage(plannerClass) : renderClassCards();
+  }
+
+  function renderClassCards() {
+    const classes = currentClasses();
+    if (classes.length === 0) {
+      return `<div class="panel-header"><h2>Classes</h2></div>
+        <div class="empty-state">
+          <p class="empty">No classes yet. Add one to see its assignments, exams, and progress in one place.</p>
+          <button type="button" class="primary-button" data-action="open-drawer" data-section="class">Add a class</button>
+        </div>`;
+    }
+    const cards = classes
+      .map((plannerClass) => {
+        const overview = model.classOverview(state, plannerClass.id, todayKey(), currentTime());
+        const nextExam = overview.exams[0];
+        const lines = [
+          overview.total === 0 ? 'No assignments yet' : `${overview.done} of ${overview.total} done · ${overview.leftThisWeek} left this week`,
+          overview.overdue.length > 0 ? `<span class="is-overdue">${overview.overdue.length} overdue</span>` : '',
+          nextExam ? `★ ${escapeHtml(nextExam.exam.title)} ${daysAwayText(nextExam.daysUntil)}` : '',
+        ].filter(Boolean);
+        return `<li>
+            <button type="button" class="class-card" data-action="open-class" data-class-id="${plannerClass.id}" style="--class-color: ${plannerClass.color}">
+              <span class="class-card-name"><span class="swatch" aria-hidden="true"></span>${escapeHtml(plannerClass.name)}</span>
+              ${renderClassProgressBar(overview)}
+              ${lines.map((line) => `<span class="class-card-line">${line}</span>`).join('')}
+            </button>
+          </li>`;
+      })
+      .join('');
+    return `<div class="panel-header"><h2>Classes</h2></div>
+      <p class="hint">Tap a class to see its work, exams, and progress. You can also tap a class's colored tag on any assignment.</p>
+      <ul class="class-cards">${cards}</ul>`;
+  }
+
+  function renderClassProgressBar({ done, total }) {
+    const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+    return `<span class="class-progress" role="img" aria-label="${done} of ${total} done"><span style="width: ${percent}%"></span></span>`;
+  }
+
+  function renderClassPage(plannerClass) {
+    const overview = model.classOverview(state, plannerClass.id, todayKey(), currentTime());
+    const back = classPageFrom ? `← Back to ${TAB_NAMES[classPageFrom]}` : '← All classes';
+    const meetings = (plannerClass.meetings || []).map((meeting) => `<li>${describeMeeting(meeting)}</li>`).join('');
+    const dates = plannerClass.startDate ? `<p class="buddy-muted">${model.formatMonthDay(plannerClass.startDate)} – ${model.formatMonthDay(plannerClass.endDate)}</p>` : '';
+    const next = model.nextClass(state, todayKey(), currentTime(), plannerClass.id);
+    const hasMeetings = (plannerClass.meetings || []).length > 0;
+    const nextText = !hasMeetings
+      ? 'No meeting times yet. Add them with Edit class to see the next class here.'
+      : next
+      ? `${next.status === 'now' ? 'Now, until' : 'Next class:'} ${next.status === 'now' ? model.formatTime(next.endTime) : `${next.date === todayKey() ? 'Today' : next.date === model.addDays(todayKey(), 1) ? 'Tomorrow' : model.formatDate(next.date)} ${model.formatTime(next.startTime)}`}`
+      : 'No class meetings in the next two weeks';
+    const exams =
+      overview.exams.length === 0
+        ? '<p class="empty">No exams coming up.</p>'
+        : `<ul class="class-exams">${overview.exams
+            .map(
+              ({ exam, daysUntil }) => `<li><strong>${exam.isFinal ? 'FINAL · ' : ''}${escapeHtml(exam.title)}</strong>
+                <span class="buddy-muted">${model.formatDate(exam.date)}, ${model.formatTimeRange(exam.startTime, exam.endTime)}${exam.location ? ` · ${escapeHtml(exam.location)}` : ''} · ${daysAwayText(daysUntil)}</span></li>`,
+            )
+            .join('')}</ul>`;
+    const work =
+      overview.overdue.length + overview.upcoming.length === 0
+        ? `<p class="empty">${overview.total === 0 ? 'No assignments for this class yet.' : 'All caught up! Nothing left to do. 🎉'}</p>`
+        : `${overview.overdue.length > 0 ? `${renderHeading('Overdue', overview.overdue.length, 'is-overdue')}${renderList(overview.overdue, true)}` : ''}
+           ${overview.upcoming.length > 0 ? `${renderHeading('Coming up', overview.upcoming.length)}${renderList(overview.upcoming, true)}` : ''}`;
+    return `<div class="class-page" style="--class-color: ${plannerClass.color}">
+        <button type="button" class="text-button class-page-back" data-action="close-class">${back}</button>
+        <div class="class-page-header">
+          <h2><span class="swatch" aria-hidden="true"></span>${escapeHtml(plannerClass.name)}</h2>
+          <button type="button" class="secondary-button" data-action="edit-class" data-id="${plannerClass.id}">Edit class</button>
+        </div>
+        <section class="class-page-section">
+          <p><strong>${nextText}</strong></p>
+          ${meetings ? `<ul class="class-meetings">${meetings}</ul>` : ''}
+          ${dates}
+        </section>
+        <section class="class-page-section">
+          <h3 class="due-heading">Progress</h3>
+          ${renderClassProgressBar(overview)}
+          <p>${overview.done} of ${overview.total} done this semester · ${overview.leftThisWeek} left this week</p>
+        </section>
+        <section class="class-page-section">
+          <h3 class="due-heading">Exams</h3>
+          ${exams}
+        </section>
+        <section class="class-page-section">${work}</section>
+      </div>`;
+  }
+
+  function openClassPage(classId) {
+    if (currentTab !== 'classes') {
+      classPageFrom = currentTab;
+    }
+    openClassId = classId;
+    currentTab = 'classes';
+    renderTabs();
+    renderClassesTab();
+    window.scrollTo(0, 0);
+  }
+
+  function closeClassPage() {
+    openClassId = null;
+    if (classPageFrom) {
+      currentTab = classPageFrom;
+      classPageFrom = null;
+      renderTabs();
+    }
+    renderClassesTab();
+    window.scrollTo(0, 0);
   }
 
   // ---------- Day view ----------
@@ -5183,7 +5319,17 @@
       showWorries();
     } else if (action === 'set-tab') {
       currentTab = target.dataset.tab;
+      // The Classes tab itself always starts at all classes.
+      if (currentTab === 'classes') {
+        openClassId = null;
+        classPageFrom = null;
+        renderClassesTab();
+      }
       renderTabs();
+    } else if (action === 'open-class') {
+      openClassPage(target.dataset.classId);
+    } else if (action === 'close-class') {
+      closeClassPage();
     } else if (action === 'previous-week' || action === 'next-week') {
       weekStart = model.addDays(weekStart, action === 'next-week' ? 7 : -7);
       renderDueList();
@@ -5498,6 +5644,7 @@
   function redrawEachMinute() {
     if (!document.querySelector('.row-menu[open]')) {
       renderDueList();
+      renderClassesTab();
       renderCalendar();
       renderHome();
       // Redrawing would wipe out a name being typed.

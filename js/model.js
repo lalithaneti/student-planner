@@ -861,11 +861,14 @@ const PlannerModel = (() => {
 
   // The class, exam, or quiz happening now ({ status: 'now', ... }), or else the next one that
   // isn't cancelled ({ status: 'next', ... }), looking up to two weeks ahead. null if none.
-  // RSOs aren't classes, so they don't count.
-  function nextClass(state, todayKey, nowTime) {
+  // RSOs aren't classes, so they don't count. With classId, only that class's.
+  function nextClass(state, todayKey, nowTime, classId = null) {
     for (let offset = 0; offset < 14; offset += 1) {
       const date = addDays(todayKey, offset);
-      const meetings = calendarBlocksOn(state, date).filter((meeting) => !meeting.cancelled && ['meeting', 'exam', 'quiz'].includes(meeting.kind));
+      const meetings = calendarBlocksOn(state, date).filter(
+        (meeting) =>
+          !meeting.cancelled && ['meeting', 'exam', 'quiz'].includes(meeting.kind) && (!classId || (meeting.plannerClass && meeting.plannerClass.id === classId)),
+      );
       if (offset === 0) {
         const happeningNow = meetings.find((meeting) => meeting.startTime <= nowTime && nowTime < meeting.endTime);
         if (happeningNow) {
@@ -880,6 +883,30 @@ const PlannerModel = (() => {
       }
     }
     return null;
+  }
+
+  // ---------- Class pages ----------
+
+  // Everything about one class for its page: its work this semester (overdue, upcoming, and how
+  // much is done), what's left this week, and its exams from today on (each with days to go).
+  function classOverview(state, classId, todayKey, nowTime) {
+    const items = buildDueList(state).filter((item) => item.plannerClass && item.plannerClass.id === classId);
+    const byDue = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
+    const status = (item) => itemStatus(item, todayKey, nowTime);
+    const weekStart = startOfWeek(todayKey);
+    const weekEnd = addDays(weekStart, 6);
+    const exams = examsOf(state)
+      .filter((exam) => exam.classId === classId && (exam.date > todayKey || (exam.date === todayKey && exam.endTime > nowTime)))
+      .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime))
+      .map((exam) => ({ exam, daysUntil: daysBetween(todayKey, exam.date) }));
+    return {
+      overdue: items.filter((item) => status(item) === 'overdue').sort(byDue),
+      upcoming: items.filter((item) => status(item) === 'upcoming').sort(byDue),
+      done: items.filter((item) => item.done).length,
+      total: items.length,
+      leftThisWeek: items.filter((item) => !item.done && item.date >= weekStart && item.date <= weekEnd).length,
+      exams,
+    };
   }
 
   // ---------- Weather ----------
@@ -1061,6 +1088,7 @@ const PlannerModel = (() => {
     guessBreakTheme,
     validateBreak,
     startOfWeek,
+    classOverview,
     buildWeek,
     buildDay,
     unfinishedFirst,

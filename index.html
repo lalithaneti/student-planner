@@ -14,6 +14,7 @@
       <nav class="tabs" role="tablist" aria-label="Planner sections">
         <button type="button" role="tab" id="home-tab" data-action="set-tab" data-tab="home" aria-controls="home-panel" aria-selected="true">Home</button>
         <button type="button" role="tab" id="assignments-tab" data-action="set-tab" data-tab="assignments" aria-controls="assignments-panel" aria-selected="false">Assignments</button>
+        <button type="button" role="tab" id="classes-tab" data-action="set-tab" data-tab="classes" aria-controls="classes-panel" aria-selected="false">Classes</button>
         <button type="button" role="tab" id="calendar-tab" data-action="set-tab" data-tab="calendar" aria-controls="calendar-panel" aria-selected="false">Calendar</button>
         <button type="button" role="tab" id="buddy-tab" data-action="set-tab" data-tab="buddy" aria-controls="buddy-panel" aria-selected="false">Study Buddy</button>
       </nav>
@@ -69,6 +70,10 @@
           </div>
         </div>
         <div id="due-list"></div>
+      </section>
+
+      <section class="panel" id="classes-panel" role="tabpanel" aria-labelledby="classes-tab" hidden>
+        <div id="classes"></div>
       </section>
 
       <section class="panel" id="calendar-panel" role="tabpanel" aria-labelledby="calendar-tab" hidden>

@@ -672,17 +672,27 @@ body.home-tab .app-header {
   color: var(--text);
 }
 
-/* On a phone the four tabs share one full-width row. */
+/* A class's tag opens its class page. */
+button.class-tag {
+  cursor: pointer;
+}
+
+button.class-tag:hover {
+  text-decoration: underline;
+}
+
+/* On a phone the five tabs share one full-width row, in slightly smaller text so they fit. */
 @media (max-width: 520px) {
   .tabs {
     width: 100%;
     margin-left: 0;
     justify-content: space-between;
+    gap: 2px;
   }
 
   .tabs button {
-    padding: 8px 4px;
-    font-size: 0.9rem;
+    padding: 8px 2px;
+    font-size: 0.8rem;
     white-space: nowrap;
   }
 }
@@ -690,6 +700,117 @@ body.home-tab .app-header {
 .empty {
   color: var(--text-muted);
   margin: 8px 0;
+}
+
+/* ---------- Classes tab ---------- */
+
+.class-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-card {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--class-color);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.class-card:hover {
+  border-color: var(--class-color);
+}
+
+.class-card-name,
+.class-page-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.class-card-name {
+  font-size: 1.05rem;
+}
+
+.class-card-line {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.class-card .is-overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* How much of the class's work is done, in its color. */
+.class-progress {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--class-color) 20%, var(--border));
+}
+
+.class-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--class-color);
+}
+
+.class-page-back {
+  margin-bottom: 8px;
+}
+
+.class-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.class-page-header h2 {
+  margin: 0;
+}
+
+.class-page-section {
+  margin-top: 18px;
+}
+
+.class-page-section > p {
+  margin: 6px 0;
+}
+
+.class-meetings,
+.class-exams {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-exams li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-left: 4px solid var(--class-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--class-color) 10%, var(--surface));
 }
 
 /* ---------- Forms ---------- */
@@ -1044,7 +1165,10 @@ button:focus-visible {
 
 .class-tag {
   padding: 1px 8px;
+  border: 0;
   border-radius: 999px;
+  font-family: inherit;
+  line-height: inherit;
   background: color-mix(in srgb, var(--class-color) 35%, transparent);
   color: color-mix(in srgb, var(--class-color) 40%, var(--text));
   font-size: 0.8rem;
