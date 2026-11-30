@@ -1071,6 +1071,36 @@ const PlannerModel = (() => {
     return result;
   }
 
+  // ---------- Today's fun day ----------
+  // Home's "Today is…" card: your own days for the date first (each repeats every year), then the
+  // built-in day from NATIONAL_DAYS (national-days.js). Own days are { id, monthDay: "MM-DD", name, emoji }.
+
+  function funDaysOn(state, dateKey) {
+    const monthDay = dateKey.slice(5);
+    const own = (state.customDays || []).filter((day) => day.monthDay === monthDay);
+    const entry = typeof NATIONAL_DAYS === 'undefined' ? null : NATIONAL_DAYS[monthDay];
+    return { own, national: entry ? { emoji: entry[0], name: entry[1], idea: entry[2] } : null };
+  }
+
+  // The card's look for an emoji ('food', 'animals', ... from FUN_DAY_LOOK_EMOJIS), or 'party'.
+  function funDayLook(emoji) {
+    const looks = typeof FUN_DAY_LOOK_EMOJIS === 'undefined' ? {} : FUN_DAY_LOOK_EMOJIS;
+    const match = Object.entries(looks).find(([, emojis]) => emojis.split(' ').includes(emoji));
+    return match ? match[0] : 'party';
+  }
+
+  // Returns a list of problems with an own day; empty means it's fine. 2028 is a leap year, so Feb 29 counts.
+  function validateCustomDay({ monthDay, name }) {
+    const errors = [];
+    if (!name.trim()) {
+      errors.push('Give your day a name, like “Maya’s birthday.”');
+    }
+    if (!/^\d{2}-\d{2}$/.test(monthDay || '') || !isValidDateKey(`2028-${monthDay}`)) {
+      errors.push('Pick a date.');
+    }
+    return errors;
+  }
+
   // ---------- Class pages ----------
 
   // Everything about one class for its page: its work this semester (overdue, upcoming, and how
@@ -1305,6 +1335,9 @@ const PlannerModel = (() => {
     shiftedMoment,
     remindersBetween,
     headsUp,
+    funDaysOn,
+    funDayLook,
+    validateCustomDay,
     readCalendarFile,
     guessImportClass,
     sortCalendarItems,

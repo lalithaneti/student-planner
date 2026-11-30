@@ -125,6 +125,10 @@
     shopDialog: document.getElementById('shop-dialog'),
     importDialog: document.getElementById('import-dialog'),
     recapDialog: document.getElementById('recap-dialog'),
+    funDayDialog: document.getElementById('fun-day-dialog'),
+    funDayForm: document.getElementById('fun-day-form'),
+    funDayErrors: document.getElementById('fun-day-errors'),
+    funDayList: document.getElementById('fun-day-list'),
     backupStatus: document.getElementById('backup-status'),
     restoreBackupInput: document.getElementById('restore-backup'),
     quickAddDialog: document.getElementById('quick-add-dialog'),
@@ -3123,6 +3127,7 @@
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
       ${renderRecapReady()}
+      <div class="home-tiles">${renderFunDayTile()}</div>
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
       ${renderBuddyCard()}
@@ -4535,6 +4540,134 @@
         select.value = target.value;
       });
     }
+  }
+
+  // ---------- Today is… ----------
+  // A small Home card with today's national day, and your own days (which repeat every year)
+  // above it. Adding ?day=07-04 to the address shows that date's card instead.
+
+  const FUN_DAY_PREVIEW = (() => {
+    const monthDay = new URLSearchParams(location.search).get('day');
+    return monthDay && model.validateCustomDay({ monthDay, name: 'preview' }).length === 0 ? monthDay : null;
+  })();
+
+  function funDayDate() {
+    return FUN_DAY_PREVIEW ? `${todayKey().slice(0, 4)}-${FUN_DAY_PREVIEW}` : todayKey();
+  }
+
+  // Each look's moving decorations: symbols (or a drawn shape, when symbols is empty) moving one
+  // way, and how the day's big emoji moves. 'calm' has none.
+  const FUN_DAY_DECOR = {
+    food: { symbols: [], shape: 'sprinkle', motion: 'fall', count: 22, emoji: 'bounce' },
+    animals: { symbols: ['🐾'], motion: 'walk', count: 6, emoji: 'wiggle' },
+    nature: { symbols: ['🍃', '🌿', '🌸'], motion: 'drift', count: 8, emoji: 'sway' },
+    party: { symbols: [], shape: 'confetti', motion: 'fall', count: 24, emoji: 'wiggle' },
+    space: { symbols: [], shape: 'star', motion: 'twinkle', count: 16, emoji: 'float' },
+    words: { symbols: ['A', 'b', 'c', '✎', '?', '!', 'z'], motion: 'rise', count: 9, emoji: 'float' },
+    kindness: { symbols: ['💗', '♡', '💞'], motion: 'rise', count: 8, emoji: 'float' },
+    music: { symbols: ['♪', '♫', '♬'], motion: 'rise', count: 9, emoji: 'sway' },
+    spooky: { symbols: ['🦇', '✦'], motion: 'drift', count: 7, emoji: 'float' },
+    winter: { symbols: [], shape: 'flake', motion: 'fall', count: 16, emoji: 'sway' },
+    calm: { symbols: [], motion: null, count: 0, emoji: null },
+  };
+  const DECOR_COLORS = ['#ff7eb6', '#ffd166', '#6ee7b7', '#7cc4ff', '#c4a1ff', '#ff9f68'];
+
+  // Spread out but not in a grid, each starting partway through (from the clock) so the
+  // once-a-minute redraw doesn't restart them.
+  function renderFunDayDecor(look) {
+    const decor = FUN_DAY_DECOR[look];
+    const pieces = Array.from({ length: decor.count }, (_, index) => {
+      const duration = (decor.motion === 'twinkle' ? 2 : decor.motion === 'walk' ? 6 : 7) + (index % 4) * 0.9;
+      const delay = clockDelay(duration, index * (duration / decor.count) * 1.7);
+      const left = decor.motion === 'walk' ? 8 + index * 15 : (index * 37 + 7) % 96;
+      const top = decor.motion === 'walk' ? 70 - (index % 2) * 14 : (index * 53 + 11) % 90;
+      const style = `left: ${left}%; top: ${top}%; animation-duration: ${decor.motion === 'walk' ? 6 : duration}s; animation-delay: ${decor.motion === 'walk' ? clockDelay(6, -index) : delay}s; --decor-color: ${DECOR_COLORS[index % DECOR_COLORS.length]}`;
+      const content = decor.symbols.length > 0 ? decor.symbols[index % decor.symbols.length] : '';
+      const shape = decor.shape ? ` decor-${decor.shape}` : '';
+      return `<span class="decor-piece decor-${decor.motion}${shape}" style="${style}">${content}</span>`;
+    }).join('');
+    return `<div class="fun-day-decor" aria-hidden="true">${pieces}</div>`;
+  }
+
+  function renderFunDayTile() {
+    const { own, national } = model.funDaysOn(state, funDayDate());
+    // Your own days are celebrations, so they get the party look.
+    const look = own.length > 0 || !national ? 'party' : model.funDayLook(national.emoji);
+    const emojiMotion = FUN_DAY_DECOR[look].emoji ? ` emoji-${FUN_DAY_DECOR[look].emoji}` : '';
+    const ownLines = own
+      .map((day) => `<p class="fun-day-own"><span class="fun-day-emoji${emojiMotion}" aria-hidden="true">${escapeHtml(day.emoji)}</span> ${escapeHtml(day.name)}</p>`)
+      .join('');
+    const nationalLines = national
+      ? `<p class="fun-day-name${own.length > 0 ? ' is-second' : ''}"><span class="fun-day-emoji${own.length > 0 ? '' : emojiMotion}" aria-hidden="true">${national.emoji}</span> ${escapeHtml(national.name)}</p>
+         <p class="fun-day-idea">${escapeHtml(national.idea)}</p>`
+      : '';
+    const label = FUN_DAY_PREVIEW ? `${model.formatMonthDay(funDayDate())} is…` : 'Today is…';
+    return `
+      <section class="home-box home-tile fun-day fun-look-${look}" aria-label="${label}">
+        ${renderFunDayDecor(look)}
+        <p class="tile-label">${label}</p>
+        ${ownLines}
+        ${nationalLines}
+        <button type="button" class="text-button tile-action" data-action="open-fun-days">+ Your own day</button>
+      </section>`;
+  }
+
+  function renderFunDayList() {
+    const days = [...(state.customDays || [])].sort((a, b) => a.monthDay.localeCompare(b.monthDay) || a.name.localeCompare(b.name));
+    elements.funDayList.innerHTML =
+      days.length === 0
+        ? '<li class="empty">No days of your own yet.</li>'
+        : days
+            .map(
+              (day) => `
+              <li class="class-item">
+                <span class="class-info">
+                  <span class="class-name">${escapeHtml(day.emoji)} ${escapeHtml(day.name)}</span>
+                  <span class="class-count">${model.formatMonthDay(`2028-${day.monthDay}`)}, every year</span>
+                </span>
+                <button type="button" class="text-button danger" data-action="delete-fun-day" data-id="${day.id}">Delete</button>
+              </li>`,
+            )
+            .join('');
+  }
+
+  function openFunDays() {
+    elements.funDayForm.reset();
+    showErrors(elements.funDayErrors, []);
+    renderFunDayList();
+    elements.funDayDialog.showModal();
+  }
+
+  function handleFunDaySubmit(event) {
+    event.preventDefault();
+    const form = elements.funDayForm;
+    const day = {
+      id: newId('day'),
+      monthDay: form.elements.date.value.slice(5),
+      name: form.elements.name.value.trim(),
+      emoji: form.elements.emoji.value.trim() || '🎉',
+    };
+    const errors = model.validateCustomDay(day);
+    showErrors(elements.funDayErrors, errors);
+    if (errors.length > 0) {
+      return;
+    }
+    form.reset();
+    applyChange(`Added ${day.name} on ${model.formatMonthDay(`2028-${day.monthDay}`)}.`, () => {
+      state.customDays = [...(state.customDays || []), day];
+    });
+    renderFunDayList();
+  }
+
+  function deleteFunDay(id) {
+    const day = (state.customDays || []).find((candidate) => candidate.id === id);
+    if (!day) {
+      return;
+    }
+    applyChange(`Deleted ${day.name}.`, () => {
+      state.customDays = state.customDays.filter((candidate) => candidate.id !== id);
+    });
+    renderFunDayList();
   }
 
   // ---------- Semester recap ----------
@@ -6168,6 +6301,10 @@
       openQuickAdd();
     } else if (action === 'open-new-semester') {
       openNewSemesterDialog();
+    } else if (action === 'open-fun-days') {
+      openFunDays();
+    } else if (action === 'delete-fun-day') {
+      deleteFunDay(id);
     } else if (action === 'open-recap') {
       elements.semesterDialog.close();
       openRecap(id || state.currentSemesterId);
@@ -6314,6 +6451,8 @@
   elements.importDialog.addEventListener('click', handleImportClick);
   elements.importDialog.addEventListener('change', handleImportChange);
   elements.recapDialog.addEventListener('click', handleRecapClick);
+  elements.funDayForm.addEventListener('submit', handleFunDaySubmit);
+  document.getElementById('fun-day-close').addEventListener('click', () => elements.funDayDialog.close());
   elements.recapDialog.addEventListener('keydown', handleRecapKey);
   elements.semesterForm.addEventListener('submit', handleSemesterSubmit);
   document.getElementById('semester-cancel').addEventListener('click', () => elements.semesterDialog.close());

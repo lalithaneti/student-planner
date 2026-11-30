@@ -538,6 +538,234 @@ body.home-tab .app-header {
 
 /* ---------- Home: due today and today's schedule ---------- */
 
+/* A row of small Home cards (Today is…, and more to come); they wrap onto more rows on phones. */
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-tile p {
+  margin: 0;
+}
+
+.tile-label {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tile-action {
+  align-self: flex-start;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.fun-day-own,
+.fun-day-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.fun-day-name.is-second {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.fun-day-emoji {
+  font-size: 1.4em;
+  vertical-align: -0.1em;
+}
+
+.fun-day-idea {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* Each look: its own colors (fixed, so they read the same in light and dark mode) and moving
+   decorations behind the words. */
+.home-box.fun-day {
+  position: relative;
+  overflow: hidden;
+  --tile-ink: #1c2024;
+  --tile-soft: #4a4f57;
+  color: var(--tile-ink);
+  border-color: transparent;
+}
+
+.fun-day > :not(.fun-day-decor) {
+  position: relative;
+}
+
+.fun-day .tile-label,
+.fun-day .fun-day-idea {
+  color: var(--tile-soft);
+}
+
+.fun-day .tile-action {
+  color: var(--tile-ink);
+  text-decoration: underline;
+}
+
+.home-box.fun-look-food { background: linear-gradient(135deg, #ffe8d6, #ffd1dc); }
+.home-box.fun-look-animals { background: linear-gradient(135deg, #e9f5db, #fff1c9); }
+.home-box.fun-look-nature { background: linear-gradient(135deg, #d8f3dc, #cdeefa); }
+.home-box.fun-look-party { background: linear-gradient(135deg, #fde2ff, #d9e8ff); }
+.home-box.fun-look-words { background: linear-gradient(135deg, #fff8e1, #e8eaff); }
+.home-box.fun-look-kindness { background: linear-gradient(135deg, #ffe0ec, #fff0f5); }
+.home-box.fun-look-music { background: linear-gradient(135deg, #e5dbff, #ffe3f1); }
+.home-box.fun-look-winter { background: linear-gradient(135deg, #e3f2ff, #f5f9ff); }
+.home-box.fun-look-calm { background: linear-gradient(135deg, #e9edf2, #f4f6f8); }
+
+.home-box.fun-look-space,
+.home-box.fun-look-spooky {
+  --tile-ink: #f5f3ff;
+  --tile-soft: #cfc9e8;
+}
+
+.home-box.fun-look-space { background: linear-gradient(135deg, #1e2a5a, #3a2a6b); }
+.home-box.fun-look-spooky { background: linear-gradient(135deg, #2b1d3f, #5a2e4d); }
+
+.fun-day-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.decor-piece {
+  position: absolute;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.85;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
+
+.decor-sprinkle {
+  width: 4px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--decor-color);
+}
+
+.decor-confetti {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--decor-color);
+}
+
+.decor-flake {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #b9d3ec;
+}
+
+.decor-star {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.9;
+}
+
+.fun-look-music .decor-piece,
+.fun-look-words .decor-piece {
+  color: #7a5cc7;
+  font-weight: 700;
+}
+
+.decor-fall { top: -12px !important; animation-name: decor-fall; }
+.decor-rise { top: auto !important; bottom: -16px; animation-name: decor-rise; }
+.decor-drift { animation-name: decor-drift; animation-timing-function: ease-in-out; }
+.decor-twinkle { animation-name: twinkle; animation-direction: alternate; animation-timing-function: ease-in-out; }
+.decor-walk { opacity: 0; animation-name: decor-walk; transform: rotate(80deg); }
+
+@keyframes decor-fall {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(8px, 90px) rotate(180deg); }
+  100% { transform: translate(-4px, 190px) rotate(360deg); }
+}
+
+@keyframes decor-rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 0.85; }
+  50% { transform: translate(-8px, -90px); }
+  85% { opacity: 0.85; }
+  100% { transform: translate(6px, -190px); opacity: 0; }
+}
+
+@keyframes decor-drift {
+  0% { transform: translate(-20px, 0) rotate(-10deg); }
+  50% { transform: translate(20px, 10px) rotate(12deg); }
+  100% { transform: translate(-20px, 0) rotate(-10deg); }
+}
+
+@keyframes decor-walk {
+  0%, 100% { opacity: 0; }
+  10%, 45% { opacity: 0.8; }
+  60% { opacity: 0; }
+}
+
+.fun-day-emoji.emoji-bounce { display: inline-block; animation: emoji-bounce 1.6s ease-in-out infinite; }
+.fun-day-emoji.emoji-wiggle { display: inline-block; animation: emoji-wiggle 2.2s ease-in-out infinite; }
+.fun-day-emoji.emoji-sway { display: inline-block; animation: emoji-sway 3s ease-in-out infinite; }
+.fun-day-emoji.emoji-float { display: inline-block; animation: emoji-float 3s ease-in-out infinite; }
+
+@keyframes emoji-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-6px) scale(1.06); }
+  60% { transform: translateY(0) scale(0.97, 1.03); }
+}
+
+@keyframes emoji-wiggle {
+  0%, 60%, 100% { transform: rotate(0deg); }
+  70% { transform: rotate(-12deg); }
+  80% { transform: rotate(10deg); }
+  90% { transform: rotate(-6deg); }
+}
+
+@keyframes emoji-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes emoji-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* "Reduce motion": the colors and decorations stay, still. */
+@media (prefers-reduced-motion: reduce) {
+  .decor-piece,
+  .fun-day-emoji {
+    animation: none !important;
+  }
+
+  .decor-walk {
+    opacity: 0.4;
+  }
+}
+
+.fun-day-emoji-field {
+  max-width: 90px;
+}
+
+.fun-day-list {
+  margin-top: 16px;
+}
+
 .home-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
