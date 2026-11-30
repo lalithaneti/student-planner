@@ -423,7 +423,50 @@ const PlannerStickers = (() => {
       <path d="M92 6 H55 C57 30 54 54 57 78 H92 Z" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
       <path d="M20 8 C18 30 22 54 18 76 M34 8 C32 30 36 54 32 76 M66 8 C68 30 64 54 68 76 M80 8 C82 30 78 54 82 76" fill="none" stroke="#e58aa5" stroke-width="1.5" opacity="0.6" />`;
 
-  function drawWindowArt(time, curtainsClosed = false) {
+  // ---------- Seasonal weather ----------
+  // The window (and Home's sky) follow the season on their own: snow December to February, petals
+  // in March and April, fireflies on evenings and nights May to August, and falling leaves in
+  // October and November. September has none. time is a window time ('morning', 'day', ...).
+  const SEASONAL_WEATHER = ['snow', 'petals', 'fireflies', 'leaves'];
+
+  function seasonalWeatherFor(dateKey, time) {
+    const month = Number(dateKey.slice(5, 7));
+    if (month === 12 || month <= 2) {
+      return 'snow';
+    }
+    if (month <= 4) {
+      return 'petals';
+    }
+    if (month <= 8) {
+      return time === 'evening' || time === 'night' ? 'fireflies' : null;
+    }
+    return month >= 10 ? 'leaves' : null;
+  }
+
+  const WINDOW_WEATHER_SHAPES = {
+    snow: (index) => `<circle r="${1.8 + (index % 3) * 0.5}" fill="#ffffff" stroke="#b9d3ec" stroke-width="0.6" />`,
+    petals: (index) => `<ellipse rx="3" ry="1.7" fill="${index % 2 ? '#ff9ec3' : '#ffc8dd'}" stroke="#e57aa3" stroke-width="0.5" />`,
+    leaves: (index) => `<ellipse rx="3.3" ry="1.7" fill="${['#e8833a', '#d9534f', '#f2b84b'][index % 3]}" stroke="#a8552a" stroke-width="0.5" />`,
+    fireflies: () => '<circle r="1.8" fill="#fff59a" />',
+  };
+
+  // Bits of weather moving across the glass (inside 19,15 to 81,71). Each one's animation starts
+  // partway through, worked out from nowSeconds, so redrawing doesn't make them all jump back up.
+  function drawWindowWeather(weather, nowSeconds) {
+    const count = weather === 'fireflies' ? 6 : 10;
+    const bits = Array.from({ length: count }, (_, index) => {
+      const x = 21 + ((index * 37 + 11) % 58);
+      const y = weather === 'fireflies' ? 24 + ((index * 17) % 40) : 8;
+      const duration = weather === 'fireflies' ? 2.5 + (index % 3) : 5 + (index % 4) * 1.2;
+      const delay = -((nowSeconds + index * 1.9) % duration);
+      return `<g transform="translate(${x} ${y})"><g class="window-${weather}" style="animation-duration: ${duration}s; animation-delay: ${delay.toFixed(2)}s">${WINDOW_WEATHER_SHAPES[weather](index)}</g></g>`;
+    }).join('');
+    const snowbank = weather === 'snow' ? '<path d="M19 71 V67 Q30 62 42 66 T64 65 T81 64 V71 Z" fill="#ffffff" opacity="0.9" />' : '';
+    return `<g class="window-weather">${bits}</g>${snowbank}`;
+  }
+
+  // weather is null or one of SEASONAL_WEATHER; nowSeconds keeps its motion smooth across redraws.
+  function drawWindowArt(time, curtainsClosed = false, weather = null, nowSeconds = 0) {
     const sky = WINDOW_SKIES[time] || WINDOW_SKIES.day;
     return `<defs><linearGradient id="window-sky-${time}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.top}" /><stop offset="1" stop-color="${sky.bottom}" /></linearGradient>
         <clipPath id="window-glass"><rect x="19" y="15" width="62" height="56" rx="3" /></clipPath></defs>
@@ -431,6 +474,7 @@ const PlannerStickers = (() => {
       <g clip-path="url(#window-glass)">
         <rect x="19" y="15" width="62" height="56" fill="url(#window-sky-${time})" />
         ${sky.view}
+        ${weather ? drawWindowWeather(weather, nowSeconds) : ''}
       </g>
       <path d="M50 15 V71 M19 43 H81" stroke="#e8b98a" stroke-width="4" />
       <rect x="8" y="73" width="84" height="8" rx="3" fill="#e8b98a" stroke="#c98f5c" stroke-width="2.5" />
@@ -1397,6 +1441,8 @@ const PlannerStickers = (() => {
     lightsOnAt,
     glowSpots,
     drawWindowArt,
+    SEASONAL_WEATHER,
+    seasonalWeatherFor,
     clockHandAngles,
     isBedtime,
     bedSpot,

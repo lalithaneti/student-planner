@@ -1510,8 +1510,65 @@ button:focus-visible {
   }
 }
 
+/* The season's weather on Home's sky: lighter than a break banner's. */
+.falling-decoration.sky-season {
+  opacity: 0.6;
+}
+
+.sky-firefly {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff59a;
+  box-shadow: 0 0 8px 3px rgb(255 240 120 / 60%);
+  animation: firefly-blink ease-in-out infinite alternate;
+}
+
+@keyframes firefly-blink {
+  from {
+    opacity: 0.1;
+    transform: translate(0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate(6px, -4px);
+  }
+}
+
+/* The season's weather inside the room's window (SVG, so lengths are the drawing's units). */
+.window-snow,
+.window-petals,
+.window-leaves {
+  animation: window-fall linear infinite;
+}
+
+.window-fireflies {
+  animation: firefly-blink ease-in-out infinite alternate;
+}
+
+@keyframes window-fall {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(3px, 34px) rotate(160deg);
+  }
+  100% {
+    transform: translate(-1px, 68px) rotate(320deg);
+  }
+}
+
 /* For people who turn on "Reduce motion": scattered, but still. */
 @media (prefers-reduced-motion: reduce) {
+  .window-snow,
+  .window-petals,
+  .window-leaves,
+  .window-fireflies,
+  .sky-firefly {
+    animation: none;
+  }
+
   .falling-decoration {
     animation: none;
     top: auto;

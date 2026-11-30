@@ -2836,13 +2836,35 @@
         const duration = 2 + (index % 4) * 0.7;
         return `<span class="sky-star" style="left: ${(index * 41 + 7) % 100}%; top: ${(index * 23 + 9) % 85}%; animation-delay: ${clockDelay(duration, index)}s; animation-duration: ${duration}s"></span>`;
       }).join('');
-      return `${stars}<span class="sky-moon">🌙</span>${renderSkyFlyer(period)}`;
+      return `${stars}<span class="sky-moon">🌙</span>${renderSkyFlyer(period)}${renderSkySeason()}`;
     }
     const clouds = Array.from({ length: period === 'afternoon' ? 4 : 2 }, (_, index) => {
       const duration = 40 + index * 12;
       return `<span class="sky-cloud" style="top: ${12 + index * 19}%; animation-delay: ${clockDelay(duration, index * 15)}s; animation-duration: ${duration}s; font-size: ${30 + (index % 2) * 14}px">☁️</span>`;
     }).join('');
-    return `<span class="sky-sun">☀️</span>${clouds}${renderSkyFlyer(period)}`;
+    return `<span class="sky-sun">☀️</span>${clouds}${renderSkyFlyer(period)}${renderSkySeason()}`;
+  }
+
+  const SKY_SEASON_SYMBOLS = { snow: ['❄️'], petals: ['🌸'], leaves: ['🍂', '🍁'] };
+
+  // A light sprinkle of the season's weather across Home's sky: a few snowflakes, petals, or
+  // leaves drifting down, or fireflies blinking on summer evenings.
+  function renderSkySeason() {
+    const weather = seasonalWeather();
+    if (!weather) {
+      return '';
+    }
+    if (weather === 'fireflies') {
+      return Array.from({ length: 8 }, (_, index) => {
+        const duration = 2.5 + (index % 3);
+        return `<span class="sky-firefly" style="left: ${(index * 29 + 13) % 95}%; top: ${(index * 37 + 30) % 80}%; animation-delay: ${clockDelay(duration, index * 1.3)}s; animation-duration: ${duration}s"></span>`;
+      }).join('');
+    }
+    const symbols = SKY_SEASON_SYMBOLS[weather];
+    return Array.from({ length: 8 }, (_, index) => {
+      const duration = 8 + (index % 4) * 1.5;
+      return `<span class="falling-decoration sky-season" style="left: ${(index * 41 + 9) % 100}%; animation-delay: ${clockDelay(duration, index * 2.1)}s; animation-duration: ${duration}s; font-size: ${12 + (index % 3) * 3}px">${symbols[index % symbols.length]}</span>`;
+    }).join('');
   }
 
   // ---------- Weather ----------
@@ -5128,11 +5150,21 @@
   // Morning, day, evening, or night right now (the room redraws each minute).
   const roomTimeOfDay = () => PlannerStickers.timeOfDayFor(Number(currentTime().slice(0, 2)));
 
+  // Adding ?season=snow (or petals, fireflies, leaves) to the address previews that weather
+  // any time of year.
+  const SEASON_PREVIEW = PlannerStickers.SEASONAL_WEATHER.find((weather) => weather === new URLSearchParams(location.search).get('season')) || null;
+
+  // The season's weather right now (null for none).
+  function seasonalWeather() {
+    return SEASON_PREVIEW || PlannerStickers.seasonalWeatherFor(todayKey(), roomTimeOfDay());
+  }
+
   // A window in the room shows the sky for the time of day right now (with its curtains closed at
   // bedtime), and a wall clock the time.
   function roomLook(sticker) {
     if (sticker.id === 'window') {
-      return { ...sticker, art: PlannerStickers.drawWindowArt(roomTimeOfDay(), PlannerStickers.isBedtime(currentTime())) };
+      const art = PlannerStickers.drawWindowArt(roomTimeOfDay(), PlannerStickers.isBedtime(currentTime()), seasonalWeather(), Date.now() / 1000);
+      return { ...sticker, art };
     }
     return sticker.id === 'clock' ? { ...sticker, art: PlannerStickers.drawClockArt(currentTime()) } : sticker;
   }
