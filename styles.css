@@ -2409,6 +2409,67 @@ dialog::backdrop {
   background: rgb(0 0 0 / 40%);
 }
 
+/* The study timer: a bar at the bottom of every tab while a session or break is going. */
+.study-bar {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+
+.study-bar-icon {
+  font-size: 1.3rem;
+}
+
+.study-bar-time {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Messages show above the timer bar instead of on top of it. */
+body.is-studying .toast {
+  bottom: 84px;
+}
+
+/* On a phone the bar spans the bottom, and the page leaves room for it. */
+@media (max-width: 520px) {
+  .study-bar {
+    right: 16px;
+    left: 16px;
+  }
+
+  body.is-studying {
+    padding-bottom: 96px;
+  }
+
+  body.is-studying .toast {
+    bottom: 120px;
+  }
+
+  /* The Reminders tab moves up above the timer bar. */
+  body.is-studying .sticky-note {
+    bottom: 176px;
+  }
+}
+
+.home-box-actions,
+.class-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 .toast {
   position: fixed;
   left: 50%;

@@ -147,6 +147,7 @@
     homePanel: document.getElementById('home-panel'),
     home: document.getElementById('home'),
     assignmentsPanel: document.getElementById('assignments-panel'),
+    studyBar: document.getElementById('study-bar'),
     classesPanel: document.getElementById('classes-panel'),
     classes: document.getElementById('classes'),
     calendarPanel: document.getElementById('calendar-panel'),
@@ -516,8 +517,10 @@
     const { assignment, date } = item;
     const dataAttributes = `data-id="${assignment.id}" data-date="${date}"`;
     const editItem = `<button type="button" data-action="edit-assignment" ${dataAttributes}>Edit…</button>`;
+    const studyItem = `<button type="button" data-action="study-assignment" ${dataAttributes}>Study this…</button>`;
     const menuItems =
       editItem +
+      studyItem +
       (assignment.kind === 'weekly'
         ? `<button type="button" data-action="skip" ${dataAttributes}>Skip this date</button>
            <button type="button" class="danger" data-action="delete-series" ${dataAttributes}>Delete all dates…</button>`
@@ -606,6 +609,192 @@
     return `<button type="button" class="toggle-button" data-action="${action}" aria-expanded="${expanded}">${label}</button>`;
   }
 
+  // ---------- Study timer ----------
+  // Pick 25 or 50 minutes of focus (then a 5- or 10-minute break). A bar at the bottom of every
+  // tab shows the time left, with Pause and Stop. The running timer is kept in this browser's
+  // storage (not the planner), so it keeps going after a refresh; finished focus sessions are
+  // saved in the planner and give gems. Adding ?study-test to the address offers a 1-minute test
+  // session (with a 1-minute break) that counts as 25 minutes.
+
+  const STUDY_TIMER_KEY = 'student-planner-study-timer';
+  const STUDY_BREAKS = { 25: 5, 50: 10 };
+  const STUDY_TEST = new URLSearchParams(location.search).has('study-test');
+  let studyTicker = null;
+  let studyBarLook = '';
+  let studyChime = null;
+
+  function loadStudyTimer() {
+    try {
+      const timer = JSON.parse(localStorage.getItem(STUDY_TIMER_KEY));
+      return timer && typeof timer === 'object' && Number.isFinite(timer.endsAt) ? timer : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveStudyTimer(timer) {
+    try {
+      if (timer) {
+        localStorage.setItem(STUDY_TIMER_KEY, JSON.stringify(timer));
+      } else {
+        localStorage.removeItem(STUDY_TIMER_KEY);
+      }
+    } catch {
+      // Without storage the timer still runs in this tab; it just won't survive a refresh.
+    }
+  }
+
+  // `label` is what's being studied ("Calc 3 HW", "for MATH 241", or '' for no one thing).
+  async function startStudy(label) {
+    if (loadStudyTimer()) {
+      showToast('A study session is already going. Stop it first to start a new one.', null);
+      return;
+    }
+    const choices = [
+      { value: '25', label: '25 min (5 min break)', className: 'primary-button' },
+      { value: '50', label: '50 min (10 min break)', className: 'secondary-button' },
+      ...(STUDY_TEST ? [{ value: 'test', label: '1 min test', className: 'secondary-button' }] : []),
+    ];
+    const answer = await askChoice(label ? `Study ${label}. How long?` : 'Start a study session. How long?', choices);
+    if (!answer || answer === 'cancel') {
+      return;
+    }
+    const isTest = answer === 'test';
+    const focusMinutes = isTest ? 1 : Number(answer);
+    prepareStudyChime();
+    saveStudyTimer({
+      id: newId('study'),
+      label,
+      phase: 'focus',
+      focusMinutes,
+      rewardMinutes: isTest ? buddy.STUDY_MINUTES_PER_GEM : focusMinutes,
+      breakMinutes: isTest ? 1 : STUDY_BREAKS[focusMinutes],
+      endsAt: Date.now() + focusMinutes * 60 * 1000,
+      pausedLeft: null,
+    });
+    showToast(`Studying${label ? ` ${label}` : ''} for ${focusMinutes} min. You’ve got this! ⏱`, null);
+    tickStudy();
+  }
+
+  // Runs every second while a timer is going: ends a phase whose time is up, and updates the bar.
+  function tickStudy() {
+    const timer = loadStudyTimer();
+    if (timer && timer.pausedLeft === null && Date.now() >= timer.endsAt) {
+      finishStudyPhase(timer);
+      return;
+    }
+    renderStudyBar(timer);
+    if (timer && !studyTicker) {
+      studyTicker = setInterval(tickStudy, 1000);
+    } else if (!timer && studyTicker) {
+      clearInterval(studyTicker);
+      studyTicker = null;
+    }
+  }
+
+  // Focus done: save the session (gems), chime, and start the break. Break done: the timer ends.
+  // Another open tab may finish it first, so this only acts if the timer is still as it was.
+  function finishStudyPhase(timer) {
+    const latest = loadStudyTimer();
+    if (!latest || latest.id !== timer.id || latest.phase !== timer.phase) {
+      tickStudy();
+      return;
+    }
+    playStudyChime();
+    if (timer.phase === 'focus') {
+      saveStudyTimer({ ...timer, phase: 'break', endsAt: timer.endsAt + timer.breakMinutes * 60 * 1000, pausedLeft: null });
+      const gems = buddy.recordStudySession(state, { date: model.toDateKey(new Date(timer.endsAt)), minutes: timer.rewardMinutes, label: timer.label });
+      PlannerStorage.save(state);
+      render();
+      const reward = gems > 0 ? `+${gems} 💎` : `(you’ve earned today’s ${buddy.STUDY_GEMS_PER_DAY} study gems)`;
+      showToast(`Study session done! ${reward} Break time: ${timer.breakMinutes} min.`, null);
+    } else {
+      saveStudyTimer(null);
+      showToast('Break’s over! Ready for another? 🐾', null);
+    }
+    tickStudy();
+  }
+
+  function formatStudyTime(milliseconds) {
+    const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+
+  // Rebuilds the bar only when what it says changes (phase, paused), and otherwise just the time,
+  // so its buttons aren't replaced under the pointer every second.
+  function renderStudyBar(timer) {
+    document.body.classList.toggle('is-studying', Boolean(timer));
+    if (!timer) {
+      elements.studyBar.hidden = true;
+      studyBarLook = '';
+      return;
+    }
+    const paused = timer.pausedLeft !== null;
+    const left = paused ? timer.pausedLeft : timer.endsAt - Date.now();
+    const look = `${timer.id}|${timer.phase}|${paused}`;
+    if (look !== studyBarLook) {
+      studyBarLook = look;
+      const what = timer.phase === 'focus' ? `Studying${timer.label ? ` ${escapeHtml(timer.label)}` : ''}` : 'Break';
+      elements.studyBar.innerHTML = `<span class="study-bar-icon" aria-hidden="true">${timer.phase === 'focus' ? '⏱' : '☕'}</span>
+        <span class="study-bar-text"><strong class="study-bar-time"></strong> <span>${what}${paused ? ' · Paused' : ''}</span></span>
+        <button type="button" class="secondary-button" data-action="study-pause">${paused ? 'Resume' : 'Pause'}</button>
+        <button type="button" class="text-button" data-action="study-stop">${timer.phase === 'focus' ? 'Stop' : 'Skip break'}</button>`;
+    }
+    elements.studyBar.querySelector('.study-bar-time').textContent = formatStudyTime(left);
+    elements.studyBar.hidden = false;
+  }
+
+  function pauseOrResumeStudy() {
+    const timer = loadStudyTimer();
+    if (!timer) {
+      return;
+    }
+    saveStudyTimer(
+      timer.pausedLeft === null
+        ? { ...timer, pausedLeft: Math.max(0, timer.endsAt - Date.now()) }
+        : { ...timer, endsAt: Date.now() + timer.pausedLeft, pausedLeft: null },
+    );
+    tickStudy();
+  }
+
+  function stopStudy() {
+    const timer = loadStudyTimer();
+    saveStudyTimer(null);
+    if (timer && timer.phase === 'focus') {
+      showToast('Stopped. A session gives gems once it’s finished.', null);
+    }
+    tickStudy();
+  }
+
+  // A soft two-note chime when a phase ends. The sound is set up when you press start, because
+  // browsers only let a page play sound after you've tapped something on it.
+  function prepareStudyChime() {
+    try {
+      studyChime = studyChime || new AudioContext();
+      studyChime.resume();
+    } catch {
+      studyChime = null;
+    }
+  }
+
+  function playStudyChime() {
+    if (!studyChime) {
+      return;
+    }
+    [660, 880].forEach((frequency, index) => {
+      const start = studyChime.currentTime + index * 0.25;
+      const tone = studyChime.createOscillator();
+      const volume = studyChime.createGain();
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0.0001, start);
+      volume.gain.exponentialRampToValueAtTime(0.2, start + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
+      tone.connect(volume).connect(studyChime.destination);
+      tone.start(start);
+      tone.stop(start + 0.65);
+    });
+  }
+
   // ---------- Classes tab ----------
   // All of the semester's classes as cards, or one class's page: its info, progress, exams, and
   // work (overdue first, then upcoming), with the same checkboxes and ⋯ menus as the lists.
@@ -687,7 +876,10 @@
         <button type="button" class="text-button class-page-back" data-action="close-class">${back}</button>
         <div class="class-page-header">
           <h2><span class="swatch" aria-hidden="true"></span>${escapeHtml(plannerClass.name)}</h2>
-          <button type="button" class="secondary-button" data-action="edit-class" data-id="${plannerClass.id}">Edit class</button>
+          <span class="class-page-actions">
+            <button type="button" class="primary-button" data-action="start-study" data-label="for ${escapeHtml(plannerClass.name)}">⏱ Study for this class</button>
+            <button type="button" class="secondary-button" data-action="edit-class" data-id="${plannerClass.id}">Edit class</button>
+          </span>
         </div>
         <section class="class-page-section">
           <p><strong>${nextText}</strong></p>
@@ -2787,7 +2979,10 @@
         <section class="home-box" aria-labelledby="home-homework-heading">
           <div class="home-box-heading">
             <h3 class="due-heading" id="home-homework-heading">Due today ${dueToday.length > 0 ? `<span class="count">${doneCount} of ${dueToday.length} done</span>` : ''}</h3>
-            <button type="button" class="text-button" data-action="open-quick-add">+ Add homework</button>
+            <span class="home-box-actions">
+              <button type="button" class="text-button" data-action="start-study">⏱ Study</button>
+              <button type="button" class="text-button" data-action="open-quick-add">+ Add homework</button>
+            </span>
           </div>
           ${homework}
         </section>
@@ -5326,6 +5521,14 @@
         renderClassesTab();
       }
       renderTabs();
+    } else if (action === 'start-study') {
+      startStudy(target.dataset.label || '');
+    } else if (action === 'study-assignment') {
+      startStudy(assignment ? assignment.title : '');
+    } else if (action === 'study-pause') {
+      pauseOrResumeStudy();
+    } else if (action === 'study-stop') {
+      stopStudy();
     } else if (action === 'open-class') {
       openClassPage(target.dataset.classId);
     } else if (action === 'close-class') {
@@ -5766,6 +5969,13 @@
   });
   // Another tab's note shows here too, unless this one is being typed in.
   window.addEventListener('storage', fillStickyNote);
+  // A timer started, paused, or stopped in another tab shows here too.
+  window.addEventListener('storage', (event) => {
+    if (event.key === STUDY_TIMER_KEY) {
+      tickStudy();
+    }
+  });
+  tickStudy();
 
   // The theme menu stays open while trying themes, and closes on a click anywhere else.
   document.addEventListener('click', (event) => {

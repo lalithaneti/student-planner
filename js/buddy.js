@@ -408,10 +408,36 @@ const PlannerBuddy = (() => {
   }
 
   function gemsEarned(state) {
-    return Object.keys(state.buddies || {}).reduce((total, semesterId) => {
+    const fromWork = Object.keys(state.buddies || {}).reduce((total, semesterId) => {
       const view = forSemester(state, semesterId);
       return total + countedItems(view).filter((item) => item.done && !wasDoneLate(view.buddy, item)).length;
     }, 0);
+    return fromWork + studyGems(state);
+  }
+
+  // ---------- Study sessions ----------
+  // Finished study-timer sessions are kept in state.studySessions as { date, minutes, label }.
+  // Each 25 minutes of finished focus is worth a gem, up to 8 gems a day from studying.
+  const STUDY_MINUTES_PER_GEM = 25;
+  const STUDY_GEMS_PER_DAY = 8;
+
+  function studyGemsOn(state, date) {
+    const minutes = (state.studySessions || [])
+      .filter((session) => session.date === date && Number.isFinite(session.minutes) && session.minutes > 0)
+      .reduce((total, session) => total + session.minutes, 0);
+    return Math.min(STUDY_GEMS_PER_DAY, Math.floor(minutes / STUDY_MINUTES_PER_GEM));
+  }
+
+  function studyGems(state) {
+    const dates = new Set((state.studySessions || []).map((session) => session.date));
+    return [...dates].reduce((total, date) => total + studyGemsOn(state, date), 0);
+  }
+
+  // Saves a finished session and returns how many gems it added (0 once the day's limit is reached).
+  function recordStudySession(state, { date, minutes, label }) {
+    const before = studyGemsOn(state, date);
+    state.studySessions = [...(state.studySessions || []), { date, minutes, label }];
+    return studyGemsOn(state, date) - before;
   }
 
   // Gems on hand. Never below 0, even if something bought with gems is later unchecked.
@@ -1429,6 +1455,10 @@ const PlannerBuddy = (() => {
     giveMissedAccessories,
     gemStatus,
     gemsEarned,
+    STUDY_MINUTES_PER_GEM,
+    STUDY_GEMS_PER_DAY,
+    studyGemsOn,
+    recordStudySession,
     gemBalance,
     weekRecap,
     semesterSeason,
