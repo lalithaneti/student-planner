@@ -475,6 +475,64 @@ const PlannerBuddy = (() => {
     };
   }
 
+  // ---------- The semester recap ----------
+
+  // Everything for one semester's recap slides. A semester still going counts only work due so
+  // far. Gems are on-time work since the buddy started plus study gems from the semester's days.
+  function semesterRecap(state, semesterId, todayKey, nowTime) {
+    const view = forSemester(state, semesterId);
+    const semester = state.semesters.find((candidate) => candidate.id === semesterId);
+    const lastDay = todayKey < semester.endDate ? todayKey : semester.endDate;
+    const items = PlannerModel.buildDueList(view).filter((item) => item.date <= lastDay);
+    const done = items.filter((item) => item.done);
+    const onTime = view.buddy ? done.filter((item) => !wasDoneLate(view.buddy, item)) : done;
+    const examsTaken = (state.exams || []).filter(
+      (exam) => exam.semesterId === semesterId && (exam.date < todayKey || (exam.date === todayKey && exam.endTime <= nowTime)),
+    ).length;
+
+    const points = view.buddy ? totalPoints(pointsLog(view, todayKey, nowTime)) : 0;
+    const where = stageFor(points);
+    const sessions = (state.studySessions || []).filter((session) => session.date >= semester.startDate && session.date <= semester.endDate);
+    const studyDates = new Set(sessions.map((session) => session.date));
+    const workGems = view.buddy ? countedItems(view).filter((item) => item.done && !wasDoneLate(view.buddy, item)).length : 0;
+    const studyGemTotal = [...studyDates].reduce((total, date) => total + studyGemsOn(state, date), 0);
+
+    const classes = state.classes
+      .filter((plannerClass) => plannerClass.semesterId === semesterId)
+      .map((plannerClass) => {
+        const classItems = items.filter((item) => item.plannerClass && item.plannerClass.id === plannerClass.id);
+        return { name: plannerClass.name, color: plannerClass.color, done: classItems.filter((item) => item.done).length, total: classItems.length };
+      })
+      .sort((a, b) => b.done - a.done || a.name.localeCompare(b.name));
+
+    const perWeek = new Map();
+    for (const item of items) {
+      const weekStart = PlannerModel.startOfWeek(item.date);
+      perWeek.set(weekStart, (perWeek.get(weekStart) || 0) + 1);
+    }
+    const [busiestStart, busiestCount] = [...perWeek.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || [];
+
+    return {
+      semesterName: semester.name,
+      isOver: todayKey > semester.endDate,
+      done: done.length,
+      total: items.length,
+      onTime: onTime.length,
+      examsTaken,
+      bestStreak: streakFor(view, todayKey, nowTime).best,
+      points,
+      stageIndex: where.index,
+      stageName: where.stage.name,
+      buddyName: displayName(view.buddy),
+      gems: workGems + studyGemTotal,
+      studyMinutes: sessions.reduce((total, session) => total + (Number.isFinite(session.minutes) ? session.minutes : 0), 0),
+      studySessions: sessions.length,
+      classes,
+      topClass: classes.length > 0 && classes[0].done > 0 ? classes[0] : null,
+      busiestWeek: busiestStart ? { weekStart: busiestStart, count: busiestCount } : null,
+    };
+  }
+
   // ---------- The theme shop ----------
   // Each semester has a start, middle, and end theme that follow the real seasons, cheapest first,
   // with the middle and end ones unlocking a third and two thirds of the way through the semester.
@@ -1461,6 +1519,7 @@ const PlannerBuddy = (() => {
     recordStudySession,
     gemBalance,
     weekRecap,
+    semesterRecap,
     semesterSeason,
     ownsTheme,
     themeShop,

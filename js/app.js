@@ -124,6 +124,7 @@
     chestDialog: document.getElementById('chest-dialog'),
     shopDialog: document.getElementById('shop-dialog'),
     importDialog: document.getElementById('import-dialog'),
+    recapDialog: document.getElementById('recap-dialog'),
     backupStatus: document.getElementById('backup-status'),
     restoreBackupInput: document.getElementById('restore-backup'),
     quickAddDialog: document.getElementById('quick-add-dialog'),
@@ -410,6 +411,7 @@
               <span class="class-name">${escapeHtml(candidate.name)}</span>
               <span class="class-count">${model.formatMonthDay(candidate.startDate)} – ${model.formatMonthDay(candidate.endDate)}</span>
             </span>
+            <button type="button" class="text-button" data-action="open-recap" data-id="${candidate.id}">See recap</button>
             ${
               candidate.id === semester.id
                 ? '<span class="current-tag">Viewing</span>'
@@ -3098,6 +3100,7 @@
     elements.home.innerHTML = `
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
+      ${renderRecapReady()}
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
       ${renderBuddyCard()}
@@ -4510,6 +4513,186 @@
         select.value = target.value;
       });
     }
+  }
+
+  // ---------- Semester recap ----------
+  // Slides that look back on a semester, one stat each, ending on a summary card. Home offers
+  // it from the last day of classes until it's been opened; the semester list has it anytime.
+
+  let recapSlides = [];
+  let recapIndex = 0;
+
+  function durationText(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    if (hours === 0) {
+      return `${rest} min`;
+    }
+    return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
+  }
+
+  function plural(count, word) {
+    return `${count} ${word}${count === 1 ? '' : 's'}`;
+  }
+
+  // The semester's buddy as it finished, or an egg if it never had one.
+  function drawRecapBuddy(semesterId, recap) {
+    const semesterBuddy = (state.buddies || {})[semesterId];
+    if (!semesterBuddy) {
+      return buddy.drawBuddy(0, 0, 'happy');
+    }
+    const wearing = buddy.wornAccessories(semesterBuddy, recap.bestStreak, foundAccessoryIds());
+    return buddy.drawBuddy(recap.stageIndex, 0, 'happy', wearing, semesterBuddy.color, semesterBuddy.species);
+  }
+
+  function buildRecapSlides(semesterId) {
+    const recap = buddy.semesterRecap(state, semesterId, todayKey(), currentTime());
+    const soFar = recap.isOver ? '' : ' so far';
+    const art = drawRecapBuddy(semesterId, recap);
+    const onTimePercent = recap.done > 0 ? Math.round((recap.onTime / recap.done) * 100) : 0;
+    const classBars = recap.classes
+      .map(
+        (plannerClass) => `
+          <li style="--class-color: ${plannerClass.color}">
+            <span class="recap-class-name">${escapeHtml(plannerClass.name)}</span>
+            <span class="recap-bar"><span style="width: ${plannerClass.total > 0 ? Math.round((plannerClass.done / plannerClass.total) * 100) : 0}%"></span></span>
+            <span class="recap-class-count">${plannerClass.done}/${plannerClass.total}</span>
+          </li>`,
+      )
+      .join('');
+    const slides = [
+      {
+        look: 'intro',
+        html: `<div class="recap-art">${art}</div>
+          <p class="recap-kicker">Your semester recap</p>
+          <p class="recap-big">${escapeHtml(recap.semesterName)}</p>
+          <p class="recap-small">${recap.isOver ? 'Here’s how it went.' : recap.total === 0 ? 'Nothing’s been due yet, so check back later.' : 'Here’s how it’s going so far.'}</p>`,
+      },
+      {
+        look: 'work',
+        html: `<p class="recap-kicker">You finished</p>
+          <p class="recap-big">${plural(recap.done, 'assignment')}</p>
+          <p class="recap-small">out of ${recap.total} due${soFar} · ${recap.onTime} on time${recap.done > 0 ? ` (${onTimePercent}%)` : ''}</p>
+          ${recap.examsTaken > 0 ? `<p class="recap-small">★ and ${plural(recap.examsTaken, 'exam')} taken</p>` : ''}`,
+      },
+      {
+        look: 'streak',
+        html: `<p class="recap-kicker">Your best streak</p>
+          <p class="recap-big">🔥 ${plural(recap.bestStreak, 'day')}</p>
+          <p class="recap-small">${recap.bestStreak >= 7 ? 'Everything on time, day after day. Impressive!' : 'Days in a row with everything done on time.'}</p>`,
+      },
+      {
+        look: 'study',
+        html: `<p class="recap-kicker">You studied</p>
+          <p class="recap-big">⏱ ${recap.studyMinutes > 0 ? durationText(recap.studyMinutes) : '0 min'}</p>
+          <p class="recap-small">${recap.studySessions > 0 ? `over ${plural(recap.studySessions, 'study session')}` : 'Try ⏱ Study on Home next time!'}</p>
+          <p class="recap-small">and earned 💎 ${plural(recap.gems, 'gem')}</p>`,
+      },
+      {
+        look: 'classes',
+        html: recap.topClass
+          ? `<p class="recap-kicker">Most done in</p>
+            <p class="recap-big recap-class" style="--class-color: ${recap.topClass.color}">${escapeHtml(recap.topClass.name)}</p>
+            <ul class="recap-classes">${classBars}</ul>
+            ${recap.busiestWeek ? `<p class="recap-small">Busiest week: the week of ${model.formatMonthDay(recap.busiestWeek.weekStart)}, with ${recap.busiestWeek.count} things due</p>` : ''}`
+          : `<p class="recap-kicker">Your classes</p><p class="recap-small">Nothing checked off yet this semester.</p>`,
+      },
+      {
+        look: 'buddy',
+        html: `<div class="recap-art recap-art-big">${art}</div>
+          <p class="recap-kicker">${escapeHtml(recap.buddyName)} ${recap.isOver ? 'ended as' : 'is'} a</p>
+          <p class="recap-big">${recap.stageName}</p>
+          <p class="recap-small">with ${recap.points} points</p>`,
+      },
+      {
+        look: 'summary',
+        html: `<p class="recap-kicker">${escapeHtml(recap.semesterName)}${soFar}</p>
+          <div class="recap-summary-art">${art}</div>
+          <dl class="recap-summary">
+            <div><dt>Done</dt><dd>${recap.done}/${recap.total}</dd></div>
+            <div><dt>On time</dt><dd>${recap.onTime}</dd></div>
+            <div><dt>Exams</dt><dd>${recap.examsTaken}</dd></div>
+            <div><dt>Best streak</dt><dd>🔥 ${recap.bestStreak}</dd></div>
+            <div><dt>Studied</dt><dd>${durationText(recap.studyMinutes)}</dd></div>
+            <div><dt>Gems</dt><dd>💎 ${recap.gems}</dd></div>
+            <div><dt>Top class</dt><dd>${recap.topClass ? escapeHtml(recap.topClass.name) : '—'}</dd></div>
+            <div><dt>Buddy</dt><dd>${recap.stageName}</dd></div>
+          </dl>`,
+      },
+    ];
+    return slides;
+  }
+
+  function openRecap(semesterId) {
+    recapSlides = buildRecapSlides(semesterId);
+    recapIndex = 0;
+    const seen = state.recapsSeen || [];
+    if (!seen.includes(semesterId)) {
+      state.recapsSeen = [...seen, semesterId];
+      PlannerStorage.save(state);
+      renderHome();
+    }
+    renderRecap();
+    elements.recapDialog.showModal();
+  }
+
+  function renderRecap() {
+    const slide = recapSlides[recapIndex];
+    const isLast = recapIndex === recapSlides.length - 1;
+    const dots = recapSlides
+      .map((_, index) => `<span class="recap-dot${index === recapIndex ? ' is-current' : ''}"></span>`)
+      .join('');
+    elements.recapDialog.innerHTML = `
+      <div class="recap-slide recap-look-${slide.look}" data-recap="next">${slide.html}</div>
+      <div class="recap-controls">
+        <button type="button" class="text-button" data-recap="back" ${recapIndex === 0 ? 'disabled' : ''}>‹ Back</button>
+        <span class="recap-dots" aria-label="Slide ${recapIndex + 1} of ${recapSlides.length}">${dots}</span>
+        ${isLast ? '<button type="button" class="primary-button" data-recap="close">Done</button>' : '<button type="button" class="primary-button" data-recap="next">Next ›</button>'}
+      </div>
+      <button type="button" class="recap-close" data-recap="close" aria-label="Close recap">×</button>`;
+  }
+
+  function moveRecap(step) {
+    const next = recapIndex + step;
+    if (next >= 0 && next < recapSlides.length) {
+      recapIndex = next;
+      renderRecap();
+    }
+  }
+
+  function handleRecapClick(event) {
+    const control = event.target.closest('[data-recap]');
+    if (!control) {
+      return;
+    }
+    const choice = control.dataset.recap;
+    if (choice === 'close') {
+      elements.recapDialog.close();
+    } else {
+      moveRecap(choice === 'back' ? -1 : 1);
+    }
+  }
+
+  function handleRecapKey(event) {
+    if (event.key === 'ArrowRight') {
+      moveRecap(1);
+    } else if (event.key === 'ArrowLeft') {
+      moveRecap(-1);
+    }
+  }
+
+  // Home's card from the last day of classes on, until the recap has been opened once.
+  function renderRecapReady() {
+    const semester = currentSemester();
+    const lastClassDay = semester.lastClassDate || semester.endDate;
+    if (todayKey() < lastClassDay || (state.recapsSeen || []).includes(semester.id)) {
+      return '';
+    }
+    return `
+      <section class="home-box recap-ready">
+        <span class="recap-ready-text">🎉 Your <strong>${escapeHtml(semester.name)}</strong> recap is ready!</span>
+        <button type="button" class="primary-button" data-action="open-recap" data-id="${semester.id}">See your recap</button>
+      </section>`;
   }
 
   // ---------- Backup ----------
@@ -5953,6 +6136,9 @@
       openQuickAdd();
     } else if (action === 'open-new-semester') {
       openNewSemesterDialog();
+    } else if (action === 'open-recap') {
+      elements.semesterDialog.close();
+      openRecap(id || state.currentSemesterId);
     } else if (action === 'switch-semester') {
       switchSemester(id);
     } else if (action === 'retry-weather') {
@@ -6095,6 +6281,8 @@
   elements.restoreBackupInput.addEventListener('change', restoreBackup);
   elements.importDialog.addEventListener('click', handleImportClick);
   elements.importDialog.addEventListener('change', handleImportChange);
+  elements.recapDialog.addEventListener('click', handleRecapClick);
+  elements.recapDialog.addEventListener('keydown', handleRecapKey);
   elements.semesterForm.addEventListener('submit', handleSemesterSubmit);
   document.getElementById('semester-cancel').addEventListener('click', () => elements.semesterDialog.close());
   elements.newSemesterForm.addEventListener('submit', handleNewSemesterSubmit);

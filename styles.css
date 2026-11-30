@@ -4044,6 +4044,210 @@ button.buddy-path-chest {
 }
 
 /* The small card a chest's prize shows on. */
+/* The semester recap: big, colorful slides, one stat each. */
+.recap-dialog {
+  position: relative;
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+
+.recap-slide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 380px;
+  padding: 32px 24px;
+  text-align: center;
+  color: #1c2024;
+  cursor: pointer;
+  animation: recap-in 0.45s ease-out;
+}
+
+.recap-look-intro {
+  background: linear-gradient(160deg, #ffd6e8, #c9d7ff);
+}
+
+.recap-look-work {
+  background: linear-gradient(160deg, #c8f2dc, #a9e4f5);
+}
+
+.recap-look-streak {
+  background: linear-gradient(160deg, #ffe2b8, #ffb4a2);
+}
+
+.recap-look-study {
+  background: linear-gradient(160deg, #d9ccff, #b8e1ff);
+}
+
+.recap-look-classes {
+  background: linear-gradient(160deg, #fff4b8, #c8f2dc);
+}
+
+.recap-look-buddy {
+  background: linear-gradient(160deg, #ffd6e8, #ffe2b8);
+}
+
+.recap-look-summary {
+  background: linear-gradient(160deg, #e6ecff, #fde4f2);
+}
+
+.recap-kicker {
+  margin: 0;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.recap-big {
+  margin: 0;
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.recap-small {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.recap-art svg {
+  width: 120px;
+  height: 120px;
+}
+
+.recap-art-big svg {
+  width: 170px;
+  height: 170px;
+}
+
+.recap-class {
+  padding: 2px 14px;
+  border-radius: 12px;
+  background: var(--class-color);
+}
+
+.recap-classes {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-classes li {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.recap-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 60%);
+  overflow: hidden;
+}
+
+.recap-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--class-color);
+  filter: saturate(1.6) brightness(0.85);
+}
+
+.recap-summary-art svg {
+  width: 80px;
+  height: 80px;
+}
+
+.recap-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+.recap-summary div {
+  padding: 8px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 65%);
+}
+
+.recap-summary dt {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.recap-summary dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.recap-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.recap-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.recap-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.recap-dot.is-current {
+  background: var(--accent);
+}
+
+.recap-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  border: 0;
+  background: none;
+  color: #1c2024;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.recap-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+
+@keyframes recap-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recap-slide {
+    animation: none;
+  }
+}
+
 #chest-dialog {
   width: min(380px, calc(100vw - 32px));
 }
