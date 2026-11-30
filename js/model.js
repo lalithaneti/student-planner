@@ -885,6 +885,74 @@ const PlannerModel = (() => {
     return null;
   }
 
+  // ---------- Reminders ----------
+  // Each unfinished assignment reminds you the evening before (8 PM) and again 2 hours before
+  // it's due; each exam reminds you the evening before. Moments are "YYYY-MM-DDTHH:MM" strings,
+  // which sort in time order.
+
+  const REMINDER_EVENING_TIME = '20:00';
+  const REMINDER_MINUTES_BEFORE = 120;
+  const HEADS_UP_MINUTES = 24 * 60;
+  const CLASS_SOON_MINUTES = 15;
+
+  function momentOf(date, time) {
+    return `${date}T${time}`;
+  }
+
+  // The moment some minutes after (or, if negative, before) a date and time, across midnight.
+  function shiftedMoment(date, time, minutes) {
+    const total = timeToMinutes(time) + minutes;
+    const days = Math.floor(total / (24 * 60));
+    return momentOf(addDays(date, days), minutesToTime(total - days * 24 * 60));
+  }
+
+  // Every reminder that goes off after fromMoment and up to toMoment, soonest first.
+  // Each is { id, at, which: 'evening' | 'soon', kind: 'assignment' | 'exam', plannerClass, ... }
+  // with the due item (kind 'assignment') or the exam (kind 'exam').
+  function remindersBetween(state, fromMoment, toMoment) {
+    const reminders = [];
+    const add = (reminder, dueMoment) => {
+      if (reminder.at > fromMoment && reminder.at <= toMoment && reminder.at < dueMoment) {
+        reminders.push(reminder);
+      }
+    };
+    for (const item of buildDueList(state)) {
+      if (item.done) {
+        continue;
+      }
+      const due = momentOf(item.date, item.time);
+      const base = { kind: 'assignment', item, plannerClass: item.plannerClass };
+      const id = `${item.assignment.id}:${item.date}`;
+      add({ ...base, id: `${id}:evening`, which: 'evening', at: momentOf(addDays(item.date, -1), REMINDER_EVENING_TIME) }, due);
+      add({ ...base, id: `${id}:soon`, which: 'soon', at: shiftedMoment(item.date, item.time, -REMINDER_MINUTES_BEFORE) }, due);
+    }
+    for (const exam of examsOf(state)) {
+      const plannerClass = state.classes.find((candidate) => candidate.id === exam.classId);
+      if (plannerClass) {
+        const at = momentOf(addDays(exam.date, -1), REMINDER_EVENING_TIME);
+        add({ kind: 'exam', exam, plannerClass, id: `exam:${exam.id}:evening`, which: 'evening', at }, momentOf(exam.date, exam.startTime));
+      }
+    }
+    return reminders.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  }
+
+  // What Home's "Heads up" card shows: unfinished assignments due and exams starting in the
+  // next 24 hours, and a class starting within 15 minutes (or null).
+  function headsUp(state, todayKey, nowTime) {
+    const now = momentOf(todayKey, nowTime);
+    const until = shiftedMoment(todayKey, nowTime, HEADS_UP_MINUTES);
+    const isSoon = (moment) => moment > now && moment <= until;
+    const assignments = buildDueList(state).filter((item) => !item.done && isSoon(momentOf(item.date, item.time)));
+    const exams = upcomingExams(state, todayKey, nowTime).filter(({ exam }) => isSoon(momentOf(exam.date, exam.startTime)));
+    const upcoming = nextClass(state, todayKey, nowTime);
+    const classSoon =
+      upcoming && upcoming.kind === 'meeting' && upcoming.status === 'next' && upcoming.date === todayKey &&
+      timeToMinutes(upcoming.startTime) - timeToMinutes(nowTime) <= CLASS_SOON_MINUTES
+        ? upcoming
+        : null;
+    return { assignments, exams, classSoon };
+  }
+
   // ---------- Class pages ----------
 
   // Everything about one class for its page: its work this semester (overdue, upcoming, and how
@@ -1116,6 +1184,9 @@ const PlannerModel = (() => {
     calendarBlocksOn,
     upcomingExams,
     nextClass,
+    shiftedMoment,
+    remindersBetween,
+    headsUp,
     formatTimeRange,
     describeWeather,
     weatherUrl,

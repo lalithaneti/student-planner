@@ -572,8 +572,9 @@
     };
   }
 
-  function renderListItem(item, showDate) {
-    const when = showDate ? `${model.formatDate(item.date)} · ${model.formatTime(item.time)}` : model.formatTime(item.time);
+  // whenText, if given, replaces the usual due date and time.
+  function renderListItem(item, showDate, whenText = null) {
+    const when = whenText || (showDate ? `${model.formatDate(item.date)} · ${model.formatTime(item.time)}` : model.formatTime(item.time));
     const status = statusDecorations(item);
     return `
       <li class="due-item${status.className}" style="--class-color: ${itemColor(item)}">
@@ -590,8 +591,8 @@
     return `<h3 class="due-heading ${className}">${text} <span class="count">${count}</span></h3>`;
   }
 
-  function renderList(items, showDate) {
-    return `<ul class="due-items">${items.map((item) => renderListItem(item, showDate)).join('')}</ul>`;
+  function renderList(items, showDate, whenTextOf = null) {
+    return `<ul class="due-items">${items.map((item) => renderListItem(item, showDate, whenTextOf && whenTextOf(item))).join('')}</ul>`;
   }
 
   function dayHeading(date) {
@@ -2663,6 +2664,129 @@
     return `<div class="countdowns"><span class="countdowns-title">★ Exams</span><ul>${rows}</ul></div>`;
   }
 
+  // ---------- Reminders ----------
+  // Home's "Heads up" card lists what's due or starting soon. While the planner is open in a
+  // tab, a browser pop-up also appears at each reminder time (8 PM the evening before and
+  // 2 hours before). A website can't send pop-ups once it's closed, so the card is the backup.
+
+  const REMINDER_CHECK_KEY = 'student-planner-reminders-checked';
+  // Reminders missed while the planner was closed don't all pop up at once later; only ones
+  // from the last few minutes do. The Heads up card still shows what's coming.
+  const REMINDER_CATCH_UP_MINUTES = 10;
+
+  function canShowPopups() {
+    return 'Notification' in window;
+  }
+
+  function nowMoment() {
+    return `${todayKey()}T${currentTime()}`;
+  }
+
+  // "in 45 min", "in 3 hr", or "tomorrow, 9:00 AM": how long until a date and time.
+  function timeUntilText(date, time) {
+    const minutes = Math.round((new Date(`${date}T${time}`) - new Date()) / 60000);
+    if (minutes < 60) {
+      return `in ${Math.max(minutes, 1)} min`;
+    }
+    if (date === todayKey() || minutes < 6 * 60) {
+      return `in ${Math.round(minutes / 60)} hr · ${model.formatTime(time)}`;
+    }
+    return `tomorrow, ${model.formatTime(time)}`;
+  }
+
+  function renderHeadsUp() {
+    const { assignments, exams, classSoon } = model.headsUp(state, todayKey(), currentTime());
+    const askForPopups = canShowPopups() && Notification.permission === 'default';
+    if (assignments.length === 0 && exams.length === 0 && !classSoon && !askForPopups) {
+      return '';
+    }
+    const lines = [];
+    if (classSoon) {
+      const { plannerClass, meeting, startTime } = classSoon;
+      const where = meeting.location ? ` · ${escapeHtml(meeting.location)}` : '';
+      lines.push(`<li style="--class-color: ${plannerClass.color}"><span class="swatch" aria-hidden="true"></span>
+        <span><strong>${escapeHtml(plannerClass.name)}</strong> ${escapeHtml(meeting.label || 'class')} starts <span class="days-away">${timeUntilText(todayKey(), startTime)}</span>${where}</span></li>`);
+    }
+    for (const { exam, plannerClass } of exams) {
+      lines.push(`<li style="--class-color: ${plannerClass.color}"><span class="swatch" aria-hidden="true"></span>
+        <span>★ <strong>${escapeHtml(plannerClass.name)}</strong> ${escapeHtml(exam.title)} · <span class="days-away">${timeUntilText(exam.date, exam.startTime)}</span></span></li>`);
+    }
+    const nothingSoon = assignments.length === 0 && lines.length === 0 ? '<p class="empty">Nothing due in the next 24 hours.</p>' : '';
+    const popupOffer = askForPopups
+      ? `<p class="heads-up-note">Want a pop-up at reminder times while the planner is open in a tab?
+          <button type="button" class="text-button" data-action="enable-reminders">🔔 Turn on pop-ups</button></p>`
+      : '';
+    return `
+      <section class="home-box heads-up" aria-labelledby="heads-up-heading">
+        <h3 class="due-heading" id="heads-up-heading">Heads up <span class="count">next 24 hours</span></h3>
+        ${lines.length > 0 ? `<ul class="heads-up-lines">${lines.join('')}</ul>` : ''}
+        ${assignments.length > 0 ? renderList(assignments, true, (item) => `due ${timeUntilText(item.date, item.time)}`) : ''}
+        ${nothingSoon}
+        ${popupOffer}
+        <p class="heads-up-note">Reminders: 8 PM the evening before, and 2 hours before it’s due.</p>
+      </section>`;
+  }
+
+  // "MATH 241: Math HW" / "Due tomorrow at 11:00 AM", for a reminder's pop-up.
+  function reminderWords(reminder) {
+    const className = reminder.plannerClass ? `${reminder.plannerClass.name}: ` : '';
+    if (reminder.kind === 'exam') {
+      const where = reminder.exam.location ? ` · ${reminder.exam.location}` : '';
+      return { title: `${className}${reminder.exam.title}`, body: `Exam tomorrow at ${model.formatTime(reminder.exam.startTime)}${where}` };
+    }
+    const dueAt = model.formatTime(reminder.item.time);
+    const body = reminder.which === 'evening' ? `Due tomorrow at ${dueAt}` : `Due in 2 hours, at ${dueAt}`;
+    return { title: `${className}${reminder.item.assignment.title}`, body };
+  }
+
+  function showReminderPopup(reminder) {
+    const { title, body } = reminderWords(reminder);
+    try {
+      // The tag stops a second planner tab from showing the same reminder twice.
+      const popup = new Notification(title, { body, tag: reminder.id });
+      popup.onclick = () => {
+        window.focus();
+        currentTab = 'home';
+        renderTabs();
+        popup.close();
+      };
+    } catch {
+      // Some browsers (like Chrome on Android) only allow pop-ups from an installed app;
+      // the Heads up card still shows the reminder there.
+    }
+  }
+
+  // Shows a pop-up for each reminder whose time came since the last check. The last check is
+  // kept in this browser's storage so other open planner tabs don't repeat it.
+  function checkReminders() {
+    const now = nowMoment();
+    let lastChecked = null;
+    try {
+      lastChecked = localStorage.getItem(REMINDER_CHECK_KEY);
+    } catch {
+      // Without storage, just look back a few minutes.
+    }
+    const earliest = model.shiftedMoment(todayKey(), currentTime(), -REMINDER_CATCH_UP_MINUTES);
+    const from = lastChecked && lastChecked > earliest ? lastChecked : earliest;
+    savePreference(REMINDER_CHECK_KEY, now);
+    if (from >= now || !canShowPopups() || Notification.permission !== 'granted') {
+      return;
+    }
+    for (const reminder of model.remindersBetween(state, from, now)) {
+      showReminderPopup(reminder);
+    }
+  }
+
+  async function enableReminderPopups() {
+    const permission = await Notification.requestPermission();
+    renderHome();
+    if (permission === 'granted') {
+      showToast('Pop-up reminders are on while the planner is open.', null);
+    } else {
+      showToast('Pop-ups are blocked. You can allow them in this site’s browser settings.', null);
+    }
+  }
+
   // ---------- Home ----------
 
   // The greeting's sky follows the time of day: sunrise until noon, daytime until 5 PM, then night.
@@ -2972,6 +3096,7 @@
         : renderList(dueToday, false);
     elements.home.innerHTML = `
       ${renderGreeting(now, nowTime)}
+      ${renderHeadsUp()}
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
       ${renderBuddyCard()}
@@ -5521,6 +5646,8 @@
         renderClassesTab();
       }
       renderTabs();
+    } else if (action === 'enable-reminders') {
+      enableReminderPopups();
     } else if (action === 'start-study') {
       startStudy(target.dataset.label || '');
     } else if (action === 'study-assignment') {
@@ -5845,6 +5972,7 @@
   // is open (redrawing would close it). The first redraw waits for the next whole minute,
   // so the clock changes when the minute does.
   function redrawEachMinute() {
+    checkReminders();
     if (!document.querySelector('.row-menu[open]')) {
       renderDueList();
       renderClassesTab();
@@ -5856,6 +5984,7 @@
       }
     }
   }
+  checkReminders();
   setTimeout(() => {
     redrawEachMinute();
     setInterval(redrawEachMinute, 60 * 1000);

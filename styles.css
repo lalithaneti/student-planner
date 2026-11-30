@@ -1851,6 +1851,41 @@ button:focus-visible {
   flex-shrink: 0;
 }
 
+.heads-up {
+  margin-bottom: 16px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.heads-up-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.heads-up-lines li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.heads-up-lines .swatch {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.heads-up .empty {
+  margin: 0;
+}
+
+.heads-up-note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
 .days-away {
   font-weight: 700;
 }
@@ -2517,6 +2552,7 @@ body.is-studying .toast {
 
 .dark .swatch,
 .dark .countdowns .swatch,
+.dark .heads-up-lines .swatch,
 .dark .next-class .swatch {
   background: var(--bright-color, var(--class-color));
 }
