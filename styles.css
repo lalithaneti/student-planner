@@ -3856,6 +3856,15 @@ button.buddy-path-chest {
   min-width: 0;
 }
 
+/* Send my progress, with when it was last sent. */
+.friend-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+
 /* A friend's record and recent weekly results. */
 .friend-record {
   display: flex;

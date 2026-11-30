@@ -1529,6 +1529,20 @@
     return soFar ? ` · ${SO_FAR_TEXT[soFar]}` : '';
   }
 
+  // Send my progress, and when you last did (so you can tell who has your latest).
+  function renderSendProgress(friend) {
+    if (!currentBuddy()) {
+      return '';
+    }
+    const sent = buddy.sentStatus(friend, todayKey());
+    const note =
+      sent.when === 'today' ? 'Sent today' : sent.when === 'this-week' ? `Sent ${model.formatDate(sent.date).split(',')[0]}` : 'Not sent this week';
+    return `<span class="friend-send">
+        <button type="button" class="secondary-button" data-action="send-progress" data-key="${escapeHtml(friend.key)}">Send my progress</button>
+        <span class="buddy-muted">${note}</span>
+      </span>`;
+  }
+
   const RESULT_LETTERS = { won: 'W', lost: 'L', tied: 'T' };
   const RESULT_WORDS = { won: 'You won', lost: 'They won', tied: 'Tied' };
   const RECENT_RESULTS = 4;
@@ -1558,7 +1572,7 @@
       return '';
     }
     const cards = friends
-      .map(({ key, challenge, weeks }) => {
+      .map(({ key, challenge, weeks, sentOn }) => {
         const name = challenge.name || 'A friend';
         const progress =
           challenge.week !== weekStart
@@ -1572,6 +1586,7 @@
               <strong>${escapeHtml(name)}</strong>
               ${progress}
               ${renderFriendRecord({ key, challenge, weeks }, name)}
+              ${renderSendProgress({ key, challenge, sentOn })}
             </span>
             <button type="button" class="text-button" data-action="remove-friend" data-key="${escapeHtml(key)}"
               aria-label="Remove ${escapeHtml(name)} from Friends">Remove</button>
@@ -1758,54 +1773,78 @@
     }
   }
 
-  // Your buddy and progress, with the link to copy.
-  function showChallengeLink(heading) {
+  // Your buddy and progress, with the link to copy. With `friend`, copying it counts as sent to them.
+  function showChallengeLink(heading, friend = null) {
     const link = challengeLink();
     openChallengeDialog(`
       <h2 id="challenge-heading">${heading}</h2>
       <div class="challenge-cards">${renderChallengeCard(myChallenge(), buddy.displayName(currentBuddy()))}</div>
       <p class="hint">Send this link. It shows your buddy and this week’s progress as of right now, never your assignments or classes.</p>
-      <input class="challenge-link" id="challenge-link" type="text" readonly value="${link}" aria-label="Challenge link" />
+      <input class="challenge-link" id="challenge-link" type="text" readonly value="${link}" aria-label="Challenge link"${friend ? ` data-key="${escapeHtml(friend.key)}"` : ''} />
       <p class="backup-status" id="challenge-status" role="status"></p>
       <div class="button-row">
-        <button type="button" class="primary-button" data-action="copy-challenge-link">Copy link</button>
+        <button type="button" class="primary-button" data-action="copy-challenge-link"${friend ? ` data-key="${escapeHtml(friend.key)}"` : ''}>Copy link</button>
         <button type="button" class="text-button" data-action="close-challenge">Close</button>
       </div>`);
   }
 
   // Sends your challenge in as few taps as the device allows: its share menu (phones, Safari),
-  // else straight to the clipboard, else the box with the link to copy by hand.
-  async function sendChallenge(heading) {
+  // else straight to the clipboard, else the box with the link to copy by hand. With `friend`
+  // (a saved friend), the message is to them, and the day is remembered on their card once the
+  // link is shared or copied.
+  async function sendChallenge(heading, friend = null) {
     const link = challengeLink();
+    const name = friend ? friend.challenge.name || 'your friend' : 'your friend';
     if (elements.challengeDialog.open) {
       elements.challengeDialog.close();
     }
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Study Buddy challenge', text: 'Can you finish more of your week than me? 🐾', url: link });
-        showToast('Challenge sent! 🎉', null);
+        const text = friend ? `Here’s my week, ${name}! Can you beat it? 🐾` : 'Can you finish more of your week than me? 🐾';
+        await navigator.share({ title: 'Study Buddy challenge', text, url: link });
+        rememberSent(friend);
+        showToast(friend ? `Sent to ${name}! 🎉` : 'Challenge sent! 🎉', null);
       } catch (error) {
         // Closing the share menu without picking anyone isn't a problem worth a message.
         if (error.name !== 'AbortError') {
-          showChallengeLink(heading);
+          showChallengeLink(heading, friend);
         }
       }
       return;
     }
     try {
       await navigator.clipboard.writeText(link);
-      showToast('Link copied! Paste it to your friend.', null);
+      rememberSent(friend);
+      showToast(`Link copied! Paste it to ${name}.`, null);
     } catch {
-      showChallengeLink(heading);
+      showChallengeLink(heading, friend);
     }
   }
 
-  async function copyChallengeLink() {
+  function rememberSent(friend) {
+    if (!friend) {
+      return;
+    }
+    buddy.markSentTo(state, friend.key, todayKey());
+    PlannerStorage.save(state);
+    renderDueList();
+  }
+
+  // Copying the link by hand (⌘C or Ctrl+C in the box) counts as sending it to that friend too.
+  function noticeLinkCopied(event) {
+    if (event.target.id === 'challenge-link' && event.target.dataset.key) {
+      rememberSent((state.friends || []).find((candidate) => candidate.key === event.target.dataset.key) || null);
+    }
+  }
+
+  async function copyChallengeLink(friendKey) {
     const input = document.getElementById('challenge-link');
     const status = document.getElementById('challenge-status');
+    const friend = (state.friends || []).find((candidate) => candidate.key === friendKey) || null;
     try {
       await navigator.clipboard.writeText(input.value);
-      status.textContent = 'Link copied! Send it to a friend.';
+      rememberSent(friend);
+      status.textContent = friend ? `Link copied! Paste it to ${friend.challenge.name || 'your friend'}.` : 'Link copied! Send it to a friend.';
     } catch {
       input.select();
       status.textContent = 'Couldn’t copy automatically, so the link is selected. Copy it from there.';
@@ -5176,10 +5215,15 @@
       openSemesterDialog();
     } else if (action === 'open-challenge') {
       sendChallenge('Challenge a friend');
+    } else if (action === 'send-progress') {
+      const friend = (state.friends || []).find((candidate) => candidate.key === target.dataset.key);
+      if (friend) {
+        sendChallenge('Send your progress', friend);
+      }
     } else if (action === 'send-challenge-back') {
       sendChallenge('Send yours back');
     } else if (action === 'copy-challenge-link') {
-      copyChallengeLink();
+      copyChallengeLink(target.dataset.key);
     } else if (action === 'close-challenge') {
       elements.challengeDialog.close();
     } else if (action === 'remove-friend') {
@@ -5369,6 +5413,7 @@
     renderBuddy();
   });
   elements.buddyPanel.addEventListener('keydown', nudgePageSticker);
+  document.addEventListener('copy', noticeLinkCopied);
   elements.calendar.addEventListener('pointerdown', startBlockDrag);
   elements.calendar.addEventListener('pointermove', moveBlockDrag);
   elements.calendar.addEventListener('pointerup', endBlockDrag);

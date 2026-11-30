@@ -756,7 +756,7 @@ const PlannerBuddy = (() => {
     const isOlder = Boolean(saved && saved.challenge.week > challenge.week && saved.challenge.week <= latestWeek);
     const latest = isOlder ? saved.challenge : challenge;
     state.friends = saved
-      ? friends.map((friend) => (friend.key === key ? { key, challenge: latest, weeks } : friend))
+      ? friends.map((friend) => (friend.key === key ? { ...friend, key, challenge: latest, weeks } : friend))
       : [...friends, { key, challenge, weeks }];
     if (isOlder) {
       return 'older';
@@ -789,6 +789,23 @@ const PlannerBuddy = (() => {
       .filter(Boolean);
     const count = (result) => weeks.filter((week) => week.result === result).length;
     return { weeks, won: count('won'), lost: count('lost'), tied: count('tied') };
+  }
+
+  // Remembers the day you last sent your progress to a friend (friend.sentOn).
+  function markSentTo(state, key, todayKey) {
+    state.friends = (state.friends || []).map((friend) => (friend.key === key ? { ...friend, sentOn: todayKey } : friend));
+  }
+
+  // When you last sent your progress to a friend: 'today', 'this-week' (with the day), or
+  // 'not-this-week' (never, or before this week's Monday).
+  function sentStatus(friend, todayKey) {
+    if (!friend.sentOn || !PlannerModel.isValidDateKey(friend.sentOn) || friend.sentOn > todayKey) {
+      return { when: 'not-this-week' };
+    }
+    if (friend.sentOn === todayKey) {
+      return { when: 'today' };
+    }
+    return friend.sentOn >= PlannerModel.startOfWeek(todayKey) ? { when: 'this-week', date: friend.sentOn } : { when: 'not-this-week' };
   }
 
   function removeFriend(state, key) {
@@ -1437,6 +1454,8 @@ const PlannerBuddy = (() => {
     saveFriend,
     friendWeeks,
     weeklyResults,
+    markSentTo,
+    sentStatus,
     removeFriend,
     drawBuddy,
     drawAccessory,
