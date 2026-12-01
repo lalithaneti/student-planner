@@ -574,6 +574,37 @@
 
     <dialog id="quotes-dialog" aria-labelledby="quotes-heading"></dialog>
 
+    <dialog id="countdown-dialog" aria-labelledby="countdown-heading">
+      <form id="countdown-form" novalidate>
+        <h2 id="countdown-heading">Countdowns</h2>
+        <p class="hint">Count down to anything: a trip, a concert, a birthday.</p>
+        <div class="field-row">
+          <label class="field">
+            <span>Date</span>
+            <input name="date" type="date" />
+          </label>
+          <label class="field fun-day-emoji-field">
+            <span>Emoji</span>
+            <input name="emoji" type="text" maxlength="8" placeholder="🎉" autocomplete="off" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Name</span>
+          <input name="name" type="text" maxlength="40" placeholder="e.g. Trip to Chicago" autocomplete="off" />
+        </label>
+        <label class="checkbox-field">
+          <input name="yearly" type="checkbox" />
+          <span>Every year (like a birthday)</span>
+        </label>
+        <ul class="form-errors" id="countdown-errors" role="alert"></ul>
+        <div class="button-row">
+          <button type="submit" class="primary-button">Add countdown</button>
+          <button type="button" class="text-button" id="countdown-close">Close</button>
+        </div>
+        <ul class="class-list fun-day-list" id="countdown-list"></ul>
+      </form>
+    </dialog>
+
     <dialog id="fun-day-dialog" aria-labelledby="fun-day-heading">
       <form id="fun-day-form" novalidate>
         <h2 id="fun-day-heading">Your own days</h2>

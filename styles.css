@@ -906,6 +906,48 @@ body.home-tab .app-header {
   100% { transform: scale(1); }
 }
 
+.home-box.countdown-tile:not(.fun-look-party) {
+  background: linear-gradient(135deg, #fff1e0, #f0e6ff);
+}
+
+.countdown-big {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.countdown-number {
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.countdown-unit {
+  color: var(--tile-soft);
+  font-weight: 600;
+}
+
+.countdown-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.countdown-date,
+.countdown-empty {
+  color: var(--tile-soft);
+  font-size: 0.85rem;
+}
+
+.countdown-next {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid rgb(0 0 0 / 10%);
+  list-style: none;
+  font-size: 0.88rem;
+}
+
 .fun-day-emoji-field {
   max-width: 90px;
 }

@@ -128,6 +128,10 @@
     funDayDialog: document.getElementById('fun-day-dialog'),
     journalDialog: document.getElementById('journal-dialog'),
     quotesDialog: document.getElementById('quotes-dialog'),
+    countdownDialog: document.getElementById('countdown-dialog'),
+    countdownForm: document.getElementById('countdown-form'),
+    countdownErrors: document.getElementById('countdown-errors'),
+    countdownList: document.getElementById('countdown-list'),
     funDayForm: document.getElementById('fun-day-form'),
     funDayErrors: document.getElementById('fun-day-errors'),
     funDayList: document.getElementById('fun-day-list'),
@@ -3117,6 +3121,7 @@
 
   function renderHome() {
     ensureDailyGoal();
+    clearFinishedCountdowns();
     const now = new Date();
     const today = todayKey();
     const nowTime = currentTime();
@@ -3132,7 +3137,7 @@
       ${renderRecapReady()}
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
-      <div class="home-tiles">${renderFunDayTile()}${renderQuoteTile()}${renderDailyGoalTile()}${renderJournalTile()}</div>
+      <div class="home-tiles">${renderFunDayTile()}${renderQuoteTile()}${renderDailyGoalTile()}${renderJournalTile()}${renderCountdownTile()}</div>
       ${renderBuddyCard()}
       <div class="home-columns">
         <section class="home-box" aria-labelledby="home-homework-heading">
@@ -4795,6 +4800,116 @@
             : `<p class="goal-reward">${goal.progress} of ${goal.target} · finish it for 💎 ${buddy.DAILY_GOAL_GEMS}</p><div class="tile-actions">${dailyGoalAction(goal.kind)}</div>`
         }
       </section>`;
+  }
+
+  // ---------- Custom countdowns ----------
+  // The soonest countdown big, the next two small. On its day it says "Today!" with confetti;
+  // the day after, a one-time countdown is removed on its own (a yearly one starts over).
+
+  function countdownDaysText(daysUntil) {
+    if (daysUntil === 0) {
+      return 'Today! 🎉';
+    }
+    return daysUntil === 1 ? 'Tomorrow!' : `${daysUntil} days`;
+  }
+
+  // Removes one-time countdowns whose day has passed, quietly (no message or Undo).
+  function clearFinishedCountdowns() {
+    const upcomingIds = new Set(model.upcomingCountdowns(state, todayKey()).map((upcoming) => upcoming.countdown.id));
+    const countdowns = state.countdowns || [];
+    if (countdowns.some((countdown) => !upcomingIds.has(countdown.id))) {
+      state.countdowns = countdowns.filter((countdown) => upcomingIds.has(countdown.id));
+      PlannerStorage.save(state);
+    }
+  }
+
+  function renderCountdownTile() {
+    const [first, ...rest] = model.upcomingCountdowns(state, todayKey());
+    if (!first) {
+      return `
+        <section class="home-box home-tile fun-day countdown-tile">
+          <p class="tile-label">Countdowns</p>
+          <p class="countdown-empty">Looking forward to something? Count down to it here.</p>
+          <div class="tile-actions"><button type="button" class="text-button" data-action="open-countdowns">+ Add a countdown</button></div>
+        </section>`;
+    }
+    const isToday = first.daysUntil === 0;
+    const next = rest
+      .slice(0, 2)
+      .map(
+        (upcoming) =>
+          `<li><span aria-hidden="true">${escapeHtml(upcoming.countdown.emoji)}</span> ${escapeHtml(upcoming.countdown.name)} · <strong>${countdownDaysText(upcoming.daysUntil)}</strong></li>`,
+      )
+      .join('');
+    return `
+      <section class="home-box home-tile fun-day countdown-tile${isToday ? ' fun-look-party' : ''}">
+        ${isToday ? renderFunDayDecor('party') : ''}
+        <p class="tile-label">Countdown</p>
+        <p class="countdown-big"><span class="countdown-number">${isToday ? 'Today! 🎉' : first.daysUntil === 1 ? 'Tomorrow!' : first.daysUntil}</span>${isToday || first.daysUntil === 1 ? '' : ' <span class="countdown-unit">days until</span>'}</p>
+        <p class="countdown-name"><span class="fun-day-emoji emoji-float" aria-hidden="true">${escapeHtml(first.countdown.emoji)}</span> ${escapeHtml(first.countdown.name)}</p>
+        <p class="countdown-date">${model.formatDate(first.date)}</p>
+        ${next ? `<ul class="countdown-next">${next}</ul>` : ''}
+        <div class="tile-actions"><button type="button" class="text-button" data-action="open-countdowns">Countdowns</button></div>
+      </section>`;
+  }
+
+  function renderCountdownList() {
+    const list = model.upcomingCountdowns(state, todayKey());
+    elements.countdownList.innerHTML =
+      list.length === 0
+        ? '<li class="empty">No countdowns yet.</li>'
+        : list
+            .map(
+              ({ countdown, date, daysUntil }) => `
+              <li class="class-item">
+                <span class="class-info">
+                  <span class="class-name">${escapeHtml(countdown.emoji)} ${escapeHtml(countdown.name)}</span>
+                  <span class="class-count">${model.formatDate(date)}${countdown.yearly ? ', every year' : ''} · ${countdownDaysText(daysUntil)}</span>
+                </span>
+                <button type="button" class="text-button danger" data-action="delete-countdown" data-id="${countdown.id}">Delete</button>
+              </li>`,
+            )
+            .join('');
+  }
+
+  function openCountdowns() {
+    elements.countdownForm.reset();
+    showErrors(elements.countdownErrors, []);
+    renderCountdownList();
+    elements.countdownDialog.showModal();
+  }
+
+  function handleCountdownSubmit(event) {
+    event.preventDefault();
+    const form = elements.countdownForm;
+    const countdown = {
+      id: newId('countdown'),
+      name: form.elements.name.value.trim(),
+      emoji: form.elements.emoji.value.trim() || '🎉',
+      date: form.elements.date.value,
+      yearly: form.elements.yearly.checked,
+    };
+    const errors = model.validateCountdown(countdown, todayKey());
+    showErrors(elements.countdownErrors, errors);
+    if (errors.length > 0) {
+      return;
+    }
+    form.reset();
+    applyChange(`Added a countdown to ${countdown.name}.`, () => {
+      state.countdowns = [...(state.countdowns || []), countdown];
+    });
+    renderCountdownList();
+  }
+
+  function deleteCountdown(id) {
+    const countdown = (state.countdowns || []).find((candidate) => candidate.id === id);
+    if (!countdown) {
+      return;
+    }
+    applyChange(`Deleted the countdown to ${countdown.name}.`, () => {
+      state.countdowns = state.countdowns.filter((candidate) => candidate.id !== id);
+    });
+    renderCountdownList();
   }
 
   // ---------- One-line journal ----------
@@ -6510,6 +6625,10 @@
       elements.quotesDialog.close();
     } else if (action === 'remove-favorite-quote') {
       removeFavoriteQuote(target.dataset.text);
+    } else if (action === 'open-countdowns') {
+      openCountdowns();
+    } else if (action === 'delete-countdown') {
+      deleteCountdown(id);
     } else if (action === 'focus-journal') {
       document.getElementById('journal-input')?.focus();
     } else if (action === 'open-journal') {
@@ -6667,6 +6786,8 @@
   elements.importDialog.addEventListener('change', handleImportChange);
   elements.recapDialog.addEventListener('click', handleRecapClick);
   elements.funDayForm.addEventListener('submit', handleFunDaySubmit);
+  elements.countdownForm.addEventListener('submit', handleCountdownSubmit);
+  document.getElementById('countdown-close').addEventListener('click', () => elements.countdownDialog.close());
   document.getElementById('fun-day-close').addEventListener('click', () => elements.funDayDialog.close());
   elements.recapDialog.addEventListener('keydown', handleRecapKey);
   elements.semesterForm.addEventListener('submit', handleSemesterSubmit);

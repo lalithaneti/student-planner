@@ -1089,6 +1089,49 @@ const PlannerModel = (() => {
     return match ? match[0] : 'party';
   }
 
+  // ---------- Custom countdowns ----------
+  // state.countdowns: { id, name, emoji, date: "YYYY-MM-DD", yearly }. A yearly one (like a
+  // birthday) comes around again each year; a one-time one is over the day after its date.
+
+  // The next time a countdown happens, today or later, or null if it's over.
+  function nextCountdownDate(countdown, todayKey) {
+    if (!countdown.yearly) {
+      return countdown.date >= todayKey ? countdown.date : null;
+    }
+    const monthDay = countdown.date.slice(5);
+    for (let year = Number(todayKey.slice(0, 4)); ; year += 1) {
+      // Feb 29 falls on Feb 28 in other years.
+      const date = isValidDateKey(`${year}-${monthDay}`) ? `${year}-${monthDay}` : `${year}-02-28`;
+      if (date >= todayKey) {
+        return date;
+      }
+    }
+  }
+
+  // Countdowns still to come (today counts), soonest first: { countdown, date, daysUntil }.
+  function upcomingCountdowns(state, todayKey) {
+    return (state.countdowns || [])
+      .map((countdown) => ({ countdown, date: nextCountdownDate(countdown, todayKey) }))
+      .filter((upcoming) => upcoming.date)
+      .map((upcoming) => ({ ...upcoming, daysUntil: daysBetween(todayKey, upcoming.date) }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.countdown.name.localeCompare(b.countdown.name));
+  }
+
+  // Returns a list of problems with a new countdown; empty means it's fine. A yearly one may
+  // start in the past (like a birthday).
+  function validateCountdown({ name, date, yearly }, todayKey) {
+    const errors = [];
+    if (!name.trim()) {
+      errors.push('Give your countdown a name, like “Trip to Chicago.”');
+    }
+    if (!isValidDateKey(date)) {
+      errors.push('Pick a date.');
+    } else if (date < todayKey && !yearly) {
+      errors.push('Pick today or a day after.');
+    }
+    return errors;
+  }
+
   // ---------- Quote of the day ----------
   // Each day steps QUOTE_STEP places through QUOTES (quotes.js). The step shares no factor with
   // the list's length, so every quote comes up once before any repeats, and back-to-back days
@@ -1355,6 +1398,8 @@ const PlannerModel = (() => {
     funDaysOn,
     funDayLook,
     quoteOfTheDay,
+    upcomingCountdowns,
+    validateCountdown,
     validateCustomDay,
     readCalendarFile,
     guessImportClass,
