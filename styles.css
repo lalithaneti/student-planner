@@ -758,6 +758,44 @@ body.home-tab .app-header {
   }
 }
 
+.journal-input {
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.journal-status {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.journal-entries {
+  display: grid;
+  gap: 10px;
+  max-height: 55vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.journal-entry {
+  display: grid;
+  gap: 2px;
+}
+
+.journal-entry-date {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .fun-day-emoji-field {
   max-width: 90px;
 }
@@ -4377,6 +4415,28 @@ button.buddy-path-chest {
 
 .recap-look-summary {
   background: linear-gradient(160deg, #e6ecff, #fde4f2);
+}
+
+.recap-look-journal {
+  background: linear-gradient(160deg, #fff4d6, #ffd6e8);
+}
+
+.recap-journal {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.05rem;
+  font-style: italic;
+}
+
+.recap-journal-date {
+  display: block;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.7;
 }
 
 .recap-kicker {

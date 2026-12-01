@@ -412,7 +412,36 @@ const PlannerBuddy = (() => {
       const view = forSemester(state, semesterId);
       return total + countedItems(view).filter((item) => item.done && !wasDoneLate(view.buddy, item)).length;
     }, 0);
-    return fromWork + studyGems(state);
+    return fromWork + studyGems(state) + journalGems(state);
+  }
+
+  // ---------- The journal ----------
+  // state.journal keeps one line per day ({ "YYYY-MM-DD": "One good thing…" }). Each day with a
+  // line is worth a gem; clearing the line takes it back, like unchecking work.
+  const JOURNAL_MAX_LENGTH = 140;
+
+  // Every day with a line, newest first, as { date, text }.
+  function journalEntries(state) {
+    return Object.entries(state.journal || {})
+      .filter(([, text]) => typeof text === 'string' && text.trim())
+      .map(([date, text]) => ({ date, text: text.trim() }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  function journalGems(state) {
+    return journalEntries(state).length;
+  }
+
+  // Up to three of a semester's lines for its recap, oldest first: the first, one from the
+  // middle, and the latest.
+  function journalHighlights(state, semester) {
+    const lines = journalEntries(state)
+      .filter((entry) => entry.date >= semester.startDate && entry.date <= semester.endDate)
+      .reverse();
+    if (lines.length <= 3) {
+      return lines;
+    }
+    return [lines[0], lines[Math.floor(lines.length / 2)], lines[lines.length - 1]];
   }
 
   // ---------- Study sessions ----------
@@ -530,6 +559,7 @@ const PlannerBuddy = (() => {
       classes,
       topClass: classes.length > 0 && classes[0].done > 0 ? classes[0] : null,
       busiestWeek: busiestStart ? { weekStart: busiestStart, count: busiestCount } : null,
+      journal: journalHighlights(state, semester),
     };
   }
 
@@ -1513,6 +1543,8 @@ const PlannerBuddy = (() => {
     giveMissedAccessories,
     gemStatus,
     gemsEarned,
+    JOURNAL_MAX_LENGTH,
+    journalEntries,
     STUDY_MINUTES_PER_GEM,
     STUDY_GEMS_PER_DAY,
     studyGemsOn,

@@ -126,6 +126,7 @@
     importDialog: document.getElementById('import-dialog'),
     recapDialog: document.getElementById('recap-dialog'),
     funDayDialog: document.getElementById('fun-day-dialog'),
+    journalDialog: document.getElementById('journal-dialog'),
     funDayForm: document.getElementById('fun-day-form'),
     funDayErrors: document.getElementById('fun-day-errors'),
     funDayList: document.getElementById('fun-day-list'),
@@ -3127,7 +3128,7 @@
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
       ${renderRecapReady()}
-      <div class="home-tiles">${renderFunDayTile()}</div>
+      <div class="home-tiles">${renderFunDayTile()}${renderJournalTile()}</div>
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
       ${renderBuddyCard()}
@@ -4670,6 +4671,61 @@
     renderFunDayList();
   }
 
+  // ---------- One-line journal ----------
+  // "One good thing today…": one line per day, saved as you type, worth 💎 1 a day.
+  // Past entries opens the earlier days' lines.
+
+  function journalStatusText(hasLine) {
+    return hasLine ? 'Saved ✓ · 💎 1 for today' : 'Write a line to earn 💎 1';
+  }
+
+  function renderJournalTile() {
+    const text = (state.journal || {})[todayKey()] || '';
+    return `
+      <section class="home-box home-tile journal-tile">
+        <label class="tile-label" for="journal-input">One good thing today…</label>
+        <textarea id="journal-input" class="journal-input" rows="2" maxlength="${buddy.JOURNAL_MAX_LENGTH}" placeholder="e.g. Finally understood recursion">${escapeHtml(text)}</textarea>
+        <p class="journal-status" id="journal-status" role="status">${journalStatusText(text.trim() !== '')}</p>
+        <button type="button" class="text-button tile-action" data-action="open-journal">Past entries</button>
+      </section>`;
+  }
+
+  function saveJournalLine(input) {
+    const today = todayKey();
+    const hadLine = Boolean(((state.journal || {})[today] || '').trim());
+    state.journal = { ...(state.journal || {}), [today]: input.value };
+    if (!input.value.trim()) {
+      delete state.journal[today];
+    }
+    const hasLine = Boolean(input.value.trim());
+    if (!PlannerStorage.save(state)) {
+      document.getElementById('journal-status').textContent = 'Couldn’t save. Your browser may be out of storage or blocking it.';
+      return;
+    }
+    document.getElementById('journal-status').textContent = journalStatusText(hasLine);
+    if (hasLine && !hadLine) {
+      showToast('💎 +1 for writing today’s line!', null);
+    }
+  }
+
+  function openJournal() {
+    const entries = buddy.journalEntries(state);
+    const rows = entries
+      .map(
+        (entry) => `
+          <li class="journal-entry">
+            <span class="journal-entry-date">${model.formatDate(entry.date)}${entry.date.slice(0, 4) === todayKey().slice(0, 4) ? '' : `, ${entry.date.slice(0, 4)}`}</span>
+            <span>${escapeHtml(entry.text)}</span>
+          </li>`,
+      )
+      .join('');
+    elements.journalDialog.innerHTML = `
+      <h2 id="journal-heading">Past entries</h2>
+      ${entries.length === 0 ? '<p class="empty">No lines yet. Write one on Home today!</p>' : `<p class="hint">${entries.length} day${entries.length === 1 ? '' : 's'} with a good thing.</p><ul class="journal-entries">${rows}</ul>`}
+      <div class="button-row"><button type="button" class="primary-button" data-action="close-journal">Close</button></div>`;
+    elements.journalDialog.showModal();
+  }
+
   // ---------- Semester recap ----------
   // Slides that look back on a semester, one stat each, ending on a summary card. Home offers
   // it from the last day of classes until it's been opened; the semester list has it anytime.
@@ -4752,6 +4808,17 @@
             ${recap.busiestWeek ? `<p class="recap-small">Busiest week: the week of ${model.formatMonthDay(recap.busiestWeek.weekStart)}, with ${recap.busiestWeek.count} things due</p>` : ''}`
           : `<p class="recap-kicker">Your classes</p><p class="recap-small">Nothing checked off yet this semester.</p>`,
       },
+      ...(recap.journal.length > 0
+        ? [
+            {
+              look: 'journal',
+              html: `<p class="recap-kicker">Good things you wrote down</p>
+                <ul class="recap-journal">${recap.journal
+                  .map((entry) => `<li><span class="recap-journal-date">${model.formatMonthDay(entry.date)}</span>“${escapeHtml(entry.text)}”</li>`)
+                  .join('')}</ul>`,
+            },
+          ]
+        : []),
       {
         look: 'buddy',
         html: `<div class="recap-art recap-art-big">${art}</div>
@@ -6301,6 +6368,10 @@
       openQuickAdd();
     } else if (action === 'open-new-semester') {
       openNewSemesterDialog();
+    } else if (action === 'open-journal') {
+      openJournal();
+    } else if (action === 'close-journal') {
+      elements.journalDialog.close();
     } else if (action === 'open-fun-days') {
       openFunDays();
     } else if (action === 'delete-fun-day') {
@@ -6529,7 +6600,10 @@
       renderDueList();
       renderClassesTab();
       renderCalendar();
-      renderHome();
+      // Redrawing Home would interrupt a journal line being typed.
+      if (document.activeElement?.id !== 'journal-input') {
+        renderHome();
+      }
       // Redrawing would wipe out a name being typed.
       if (!elements.buddy.contains(document.activeElement)) {
         renderBuddy();
@@ -6572,6 +6646,11 @@
     const target = event.target.closest('[data-action]');
     if (target && target.dataset.action !== 'toggle-done') {
       handleListAction(target);
+    }
+  });
+  document.addEventListener('input', (event) => {
+    if (event.target.id === 'journal-input') {
+      saveJournalLine(event.target);
     }
   });
   document.addEventListener('change', (event) => {
