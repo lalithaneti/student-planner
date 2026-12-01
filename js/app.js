@@ -127,6 +127,7 @@
     recapDialog: document.getElementById('recap-dialog'),
     funDayDialog: document.getElementById('fun-day-dialog'),
     journalDialog: document.getElementById('journal-dialog'),
+    quotesDialog: document.getElementById('quotes-dialog'),
     funDayForm: document.getElementById('fun-day-form'),
     funDayErrors: document.getElementById('fun-day-errors'),
     funDayList: document.getElementById('fun-day-list'),
@@ -3128,9 +3129,9 @@
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
       ${renderRecapReady()}
-      <div class="home-tiles">${renderFunDayTile()}${renderJournalTile()}</div>
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
+      <div class="home-tiles">${renderFunDayTile()}${renderQuoteTile()}${renderJournalTile()}</div>
       ${renderBuddyCard()}
       <div class="home-columns">
         <section class="home-box" aria-labelledby="home-homework-heading">
@@ -4570,6 +4571,9 @@
     spooky: { symbols: ['🦇', '✦'], motion: 'drift', count: 7, emoji: 'float' },
     winter: { symbols: [], shape: 'flake', motion: 'fall', count: 16, emoji: 'sway' },
     calm: { symbols: [], motion: null, count: 0, emoji: null },
+    // Only for the quote card.
+    sparks: { symbols: ['✦', '✧'], motion: 'rise', count: 9, emoji: null },
+    giggles: { symbols: ['😄', '✨', '😆'], motion: 'drift', count: 7, emoji: null },
   };
   const DECOR_COLORS = ['#ff7eb6', '#ffd166', '#6ee7b7', '#7cc4ff', '#c4a1ff', '#ff9f68'];
 
@@ -4669,6 +4673,74 @@
       state.customDays = state.customDays.filter((candidate) => candidate.id !== id);
     });
     renderFunDayList();
+  }
+
+  // ---------- Quote of the day ----------
+  // A new quote each day, decorated for its kind. ♡ saves it to Favorites (kept in the planner).
+  // ?day=MM-DD previews another day's quote too.
+
+  const QUOTE_DECOR = { motivation: 'sparks', learning: 'words', calm: 'nature', funny: 'giggles' };
+
+  function isFavoriteQuote(quote) {
+    return (state.favoriteQuotes || []).some((favorite) => favorite.text === quote.text);
+  }
+
+  function renderQuoteTile() {
+    const quote = model.quoteOfTheDay(funDayDate());
+    if (!quote) {
+      return '';
+    }
+    const favorite = isFavoriteQuote(quote);
+    return `
+      <section class="home-box home-tile fun-day quote-tile quote-kind-${quote.kind}">
+        ${renderFunDayDecor(QUOTE_DECOR[quote.kind])}
+        <p class="tile-label">Quote of the day</p>
+        <span class="quote-mark" aria-hidden="true">“</span>
+        <blockquote class="quote-text">${escapeHtml(quote.text)}</blockquote>
+        <p class="quote-author">— ${escapeHtml(quote.author)}</p>
+        <div class="tile-actions">
+          <button type="button" class="text-button" data-action="toggle-favorite-quote" aria-pressed="${favorite}">${favorite ? '♥ Saved' : '♡ Save'}</button>
+          <button type="button" class="text-button" data-action="open-favorite-quotes">Favorites</button>
+        </div>
+      </section>`;
+  }
+
+  function toggleFavoriteQuote() {
+    const quote = model.quoteOfTheDay(funDayDate());
+    if (isFavoriteQuote(quote)) {
+      applyChange('Removed from your favorite quotes.', () => {
+        state.favoriteQuotes = state.favoriteQuotes.filter((favorite) => favorite.text !== quote.text);
+      });
+    } else {
+      applyChange('Saved to your favorite quotes.', () => {
+        state.favoriteQuotes = [...(state.favoriteQuotes || []), { text: quote.text, author: quote.author, savedOn: todayKey() }];
+      });
+    }
+  }
+
+  function renderFavoriteQuotes() {
+    const favorites = [...(state.favoriteQuotes || [])].reverse();
+    const rows = favorites
+      .map(
+        (favorite) => `
+          <li class="favorite-quote">
+            <blockquote>“${escapeHtml(favorite.text)}”</blockquote>
+            <span class="quote-author">— ${escapeHtml(favorite.author)}</span>
+            <button type="button" class="text-button danger" data-action="remove-favorite-quote" data-text="${escapeHtml(favorite.text)}">Remove</button>
+          </li>`,
+      )
+      .join('');
+    elements.quotesDialog.innerHTML = `
+      <h2 id="quotes-heading">Favorite quotes</h2>
+      ${favorites.length === 0 ? '<p class="empty">None yet. Tap ♡ Save on a quote you like.</p>' : `<ul class="favorite-quotes">${rows}</ul>`}
+      <div class="button-row"><button type="button" class="primary-button" data-action="close-favorite-quotes">Close</button></div>`;
+  }
+
+  function removeFavoriteQuote(text) {
+    applyChange('Removed from your favorite quotes.', () => {
+      state.favoriteQuotes = (state.favoriteQuotes || []).filter((favorite) => favorite.text !== text);
+    });
+    renderFavoriteQuotes();
   }
 
   // ---------- One-line journal ----------
@@ -6368,6 +6440,15 @@
       openQuickAdd();
     } else if (action === 'open-new-semester') {
       openNewSemesterDialog();
+    } else if (action === 'toggle-favorite-quote') {
+      toggleFavoriteQuote();
+    } else if (action === 'open-favorite-quotes') {
+      renderFavoriteQuotes();
+      elements.quotesDialog.showModal();
+    } else if (action === 'close-favorite-quotes') {
+      elements.quotesDialog.close();
+    } else if (action === 'remove-favorite-quote') {
+      removeFavoriteQuote(target.dataset.text);
     } else if (action === 'open-journal') {
       openJournal();
     } else if (action === 'close-journal') {

@@ -385,7 +385,7 @@ const NATIONAL_DAYS = {
 // Which look the Today is… card takes, by the day's emoji. Anything not listed gets 'party'.
 // 'calm' is for days of remembrance: soft colors and no festive animation.
 const FUN_DAY_LOOK_EMOJIS = {
-  food: '☕ 🌭 🌮 🌯 🌰 🌶️ 🌽 🍄 🍇 🍉 🍊 🍋 🍌 🍏 🍑 🍒 🍓 🍔 🍕 🍖 🍗 🍜 🍝 🍞 🍟 🍤 🍦 🍨 🍩 🍪 🍫 🍬 🍭 🍮 🍯 🍰 🍲 🍿 🥐 🥑 🥒 🥓 🥔 🥕 🥗 🥚 🥛 🥜 🥞 🥟 🥣 🥤 🥥 🥦 🥧 🥨 🥪 🦪 🧀 🧁 🧄 🧅 🧇 🧋 🫐 🫘 ♨️',
+  food: '🍎 ☕ 🌭 🌮 🌯 🌰 🌶️ 🌽 🍄 🍇 🍉 🍊 🍋 🍌 🍏 🍑 🍒 🍓 🍔 🍕 🍖 🍗 🍜 🍝 🍞 🍟 🍤 🍦 🍨 🍩 🍪 🍫 🍬 🍭 🍮 🍯 🍰 🍲 🍿 🥐 🥑 🥒 🥓 🥔 🥕 🥗 🥚 🥛 🥜 🥞 🥟 🥣 🥤 🥥 🥦 🥧 🥨 🥪 🦪 🧀 🧁 🧄 🧅 🧇 🧋 🫐 🫘 ♨️',
   animals: '🐈 🐈‍⬛ 🐍 🐒 🐔 🐕 🐘 🐝 🐟 🐢 🐦 🐧 🐱 🐶 🐷 🐸 🐻‍❄️ 🐼 🐾 🦁 🦄 🦌 🦎 🦒 🦥 🦫',
   nature: '☂️ ♻️ ⛺ 🌈 🌊 🌍 🌦️ 🌬️ 🌱 🌳 🌴 🌸 🌹 🌿 🍀 🍃 🏔️ 🏖️ 💐 💧 🪴 🥾 🚜 🧺',
   space: '☄️ ⚡ 🌌 🌕 🌞 🌟 💡 💻 ⌨️ 🔋 🔐 🔒 🔬 🔭 🚀 🛸 🧠 🧪 🧬 🐚 📻 📺',

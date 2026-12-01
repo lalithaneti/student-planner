@@ -749,7 +749,8 @@ body.home-tab .app-header {
 /* "Reduce motion": the colors and decorations stay, still. */
 @media (prefers-reduced-motion: reduce) {
   .decor-piece,
-  .fun-day-emoji {
+  .fun-day-emoji,
+  .quote-mark {
     animation: none !important;
   }
 
@@ -794,6 +795,78 @@ body.home-tab .app-header {
   color: var(--text-muted);
   font-size: 0.8rem;
   font-weight: 600;
+}
+
+.home-box.quote-kind-motivation { background: linear-gradient(135deg, #ffe9cc, #ffd6c2); }
+.home-box.quote-kind-learning { background: linear-gradient(135deg, #e3ecff, #efe3ff); }
+.home-box.quote-kind-calm { background: linear-gradient(135deg, #dcf5e8, #e4f3ff); }
+.home-box.quote-kind-funny { background: linear-gradient(135deg, #fff6c7, #ffe0ec); }
+
+/* Quieter than the Today is… card's, so the quote stays easy to read. */
+.quote-tile .fun-day-decor {
+  opacity: 0.5;
+}
+
+.quote-kind-motivation .decor-piece { color: #f08a3c; }
+.quote-kind-learning .decor-piece { color: #7a5cc7; font-weight: 700; }
+
+.fun-day > .quote-mark {
+  position: absolute;
+  top: 2px;
+  right: 14px;
+  font-family: Georgia, serif;
+  font-size: 4.5rem;
+  line-height: 1;
+  opacity: 0.18;
+  animation: emoji-float 4s ease-in-out infinite;
+}
+
+.quote-text {
+  margin: 4px 0 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  font-style: italic;
+  line-height: 1.4;
+}
+
+.quote-author {
+  color: var(--tile-soft, var(--text-muted));
+  font-size: 0.85rem;
+}
+
+.tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.fun-day .tile-actions .text-button {
+  color: var(--tile-ink);
+  text-decoration: underline;
+}
+
+.favorite-quotes {
+  display: grid;
+  gap: 14px;
+  max-height: 55vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.favorite-quote {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+.favorite-quote blockquote {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
 }
 
 .fun-day-emoji-field {

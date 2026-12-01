@@ -1089,6 +1089,23 @@ const PlannerModel = (() => {
     return match ? match[0] : 'party';
   }
 
+  // ---------- Quote of the day ----------
+  // Each day steps QUOTE_STEP places through QUOTES (quotes.js). The step shares no factor with
+  // the list's length, so every quote comes up once before any repeats, and back-to-back days
+  // land far apart in the list (so usually on a different kind).
+  const QUOTE_STEP = 37;
+
+  function quoteOfTheDay(dateKey) {
+    if (typeof QUOTES === 'undefined' || QUOTES.length === 0) {
+      return null;
+    }
+    // Days since 1970; rounding absorbs daylight-saving hours.
+    const day = Math.round(parseDateKey(dateKey).getTime() / (24 * 60 * 60 * 1000));
+    const index = (((day * QUOTE_STEP) % QUOTES.length) + QUOTES.length) % QUOTES.length;
+    const [text, author, kind] = QUOTES[index];
+    return { text, author, kind };
+  }
+
   // Returns a list of problems with an own day; empty means it's fine. 2028 is a leap year, so Feb 29 counts.
   function validateCustomDay({ monthDay, name }) {
     const errors = [];
@@ -1337,6 +1354,7 @@ const PlannerModel = (() => {
     headsUp,
     funDaysOn,
     funDayLook,
+    quoteOfTheDay,
     validateCustomDay,
     readCalendarFile,
     guessImportClass,
