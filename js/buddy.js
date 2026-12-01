@@ -412,7 +412,66 @@ const PlannerBuddy = (() => {
       const view = forSemester(state, semesterId);
       return total + countedItems(view).filter((item) => item.done && !wasDoneLate(view.buddy, item)).length;
     }, 0);
-    return fromWork + studyGems(state) + journalGems(state);
+    return fromWork + studyGems(state) + journalGems(state) + dailyGoalGems(state);
+  }
+
+  // ---------- The daily mini-goal ----------
+  // Each day gets one small goal, picked when Home first shows that day and then kept in
+  // state.dailyGoals[date] so it doesn't change during the day. Finishing it is worth 💎 2;
+  // like other gems, undoing what finished it takes them back. Kinds:
+  //   'ahead'   finish 1 thing due later this week (2 to 7 days out); itemKeys lists them
+  //   'study'   finish a 25-minute study-timer session
+  //   'journal' write today's good thing
+  const DAILY_GOAL_GEMS = 2;
+  const DAILY_GOAL_KINDS = ['ahead', 'study', 'journal'];
+
+  function itemKey(item) {
+    return occurrenceKey(item.assignment.id, item.date);
+  }
+
+  // A new goal for a day. Getting ahead is only offered when something is due later this week;
+  // otherwise the kinds take turns by date.
+  function pickDailyGoal(state, todayKey) {
+    const first = PlannerModel.addDays(todayKey, 2);
+    const last = PlannerModel.addDays(todayKey, 7);
+    const aheadKeys = PlannerModel.buildDueList(state)
+      .filter((item) => !item.done && item.date >= first && item.date <= last)
+      .map(itemKey);
+    const kinds = DAILY_GOAL_KINDS.filter((kind) => kind !== 'ahead' || aheadKeys.length > 0);
+    const day = Math.round(PlannerModel.parseDateKey(todayKey).getTime() / (24 * 60 * 60 * 1000));
+    const kind = kinds[day % kinds.length];
+    return kind === 'ahead' ? { kind, itemKeys: aheadKeys } : { kind };
+  }
+
+  // How a day's goal is going: { kind, progress, target, complete }, or null if the day has none.
+  function dailyGoalProgress(state, date) {
+    const goal = (state.dailyGoals || {})[date];
+    if (!goal) {
+      return null;
+    }
+    let progress = 0;
+    if (goal.kind === 'ahead') {
+      const doneKeys = new Set(
+        state.assignments.flatMap((assignment) =>
+          PlannerModel.occurrenceDates(assignment)
+            .filter((due) => (assignment.kind === 'once' ? assignment.done : assignment.doneDates.includes(due)))
+            .map((due) => occurrenceKey(assignment.id, due)),
+        ),
+      );
+      progress = goal.itemKeys.some((key) => doneKeys.has(key)) ? 1 : 0;
+    } else if (goal.kind === 'study') {
+      const minutes = (state.studySessions || [])
+        .filter((session) => session.date === date && Number.isFinite(session.minutes))
+        .reduce((total, session) => total + session.minutes, 0);
+      progress = minutes >= STUDY_MINUTES_PER_GEM ? 1 : 0;
+    } else if (goal.kind === 'journal') {
+      progress = ((state.journal || {})[date] || '').trim() ? 1 : 0;
+    }
+    return { kind: goal.kind, progress, target: 1, complete: progress >= 1 };
+  }
+
+  function dailyGoalGems(state) {
+    return Object.keys(state.dailyGoals || {}).filter((date) => dailyGoalProgress(state, date).complete).length * DAILY_GOAL_GEMS;
   }
 
   // ---------- The journal ----------
@@ -1544,6 +1603,9 @@ const PlannerBuddy = (() => {
     gemStatus,
     gemsEarned,
     JOURNAL_MAX_LENGTH,
+    DAILY_GOAL_GEMS,
+    pickDailyGoal,
+    dailyGoalProgress,
     journalEntries,
     STUDY_MINUTES_PER_GEM,
     STUDY_GEMS_PER_DAY,

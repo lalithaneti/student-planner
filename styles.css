@@ -750,7 +750,8 @@ body.home-tab .app-header {
 @media (prefers-reduced-motion: reduce) {
   .decor-piece,
   .fun-day-emoji,
-  .quote-mark {
+  .quote-mark,
+  .goal-done {
     animation: none !important;
   }
 
@@ -867,6 +868,42 @@ body.home-tab .app-header {
   margin: 0;
   font-family: Georgia, 'Times New Roman', serif;
   font-style: italic;
+}
+
+.home-box.goal-tile:not(.is-complete) {
+  background: linear-gradient(135deg, #e0f7ef, #e6efff);
+}
+
+.goal-text {
+  font-weight: 700;
+  font-size: 1.02rem;
+}
+
+.goal-icon {
+  font-size: 1.3em;
+  vertical-align: -0.1em;
+}
+
+.goal-tile .goal-progress {
+  width: 100%;
+  margin: 6px 0 2px;
+  background: rgb(255 255 255 / 70%);
+}
+
+.goal-reward {
+  color: var(--tile-soft);
+  font-size: 0.85rem;
+}
+
+.goal-done {
+  font-weight: 700;
+  animation: goal-pop 0.6s ease-out;
+}
+
+@keyframes goal-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); }
 }
 
 .fun-day-emoji-field {

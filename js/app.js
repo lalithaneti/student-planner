@@ -3116,6 +3116,7 @@
   }
 
   function renderHome() {
+    ensureDailyGoal();
     const now = new Date();
     const today = todayKey();
     const nowTime = currentTime();
@@ -3131,7 +3132,7 @@
       ${renderRecapReady()}
       ${renderGettingStarted()}
       ${renderBreakCountdown()}
-      <div class="home-tiles">${renderFunDayTile()}${renderQuoteTile()}${renderJournalTile()}</div>
+      <div class="home-tiles">${renderFunDayTile()}${renderQuoteTile()}${renderDailyGoalTile()}${renderJournalTile()}</div>
       ${renderBuddyCard()}
       <div class="home-columns">
         <section class="home-box" aria-labelledby="home-homework-heading">
@@ -4743,6 +4744,59 @@
     renderFavoriteQuotes();
   }
 
+  // ---------- Daily mini-goal ----------
+  // One small goal a day (get ahead, study, or write the journal line), picked the first time
+  // Home shows that day and kept for the day. Finishing it gives 💎 2.
+
+  const DAILY_GOAL_TEXT = {
+    ahead: { icon: '🏃', text: 'Get ahead: finish 1 thing due later this week' },
+    study: { icon: '⏱', text: 'Do one 25-minute study session' },
+    journal: { icon: '✏️', text: 'Write today’s good thing' },
+  };
+
+  // Picks today's goal if it doesn't have one yet, and saves it quietly (no message or Undo).
+  function ensureDailyGoal() {
+    const today = todayKey();
+    if ((state.dailyGoals || {})[today]) {
+      return;
+    }
+    state.dailyGoals = { ...(state.dailyGoals || {}), [today]: buddy.pickDailyGoal(state, today) };
+    PlannerStorage.save(state);
+  }
+
+  function dailyGoalAction(kind) {
+    if (kind === 'ahead') {
+      return '<button type="button" class="text-button" data-action="set-tab" data-tab="assignments">See what’s due</button>';
+    }
+    if (kind === 'study') {
+      return '<button type="button" class="text-button" data-action="start-study">⏱ Start studying</button>';
+    }
+    return '<button type="button" class="text-button" data-action="focus-journal">Write it now</button>';
+  }
+
+  function renderDailyGoalTile() {
+    const goal = buddy.dailyGoalProgress(state, todayKey());
+    if (!goal) {
+      return '';
+    }
+    const { icon, text } = DAILY_GOAL_TEXT[goal.kind];
+    const percent = Math.round((goal.progress / goal.target) * 100);
+    return `
+      <section class="home-box home-tile fun-day goal-tile${goal.complete ? ' is-complete fun-look-party' : ''}">
+        ${goal.complete ? renderFunDayDecor('party') : ''}
+        <p class="tile-label">Today’s mini-goal</p>
+        <p class="goal-text"><span class="goal-icon" aria-hidden="true">${icon}</span> ${text}</p>
+        <span class="progress-bar goal-progress" role="progressbar" aria-label="Mini-goal progress" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+          <span class="progress-fill" style="width: ${percent}%"></span>
+        </span>
+        ${
+          goal.complete
+            ? `<p class="goal-done">🎉 Done! 💎 +${buddy.DAILY_GOAL_GEMS} earned</p>`
+            : `<p class="goal-reward">${goal.progress} of ${goal.target} · finish it for 💎 ${buddy.DAILY_GOAL_GEMS}</p><div class="tile-actions">${dailyGoalAction(goal.kind)}</div>`
+        }
+      </section>`;
+  }
+
   // ---------- One-line journal ----------
   // "One good thing today…": one line per day, saved as you type, worth 💎 1 a day.
   // Past entries opens the earlier days' lines.
@@ -4775,6 +4829,13 @@
       return;
     }
     document.getElementById('journal-status').textContent = journalStatusText(hasLine);
+    if (hasLine !== hadLine) {
+      // The mini-goal tile may have just been finished (or unfinished) by this line.
+      const goalTile = document.querySelector('.goal-tile');
+      if (goalTile) {
+        goalTile.outerHTML = renderDailyGoalTile();
+      }
+    }
     if (hasLine && !hadLine) {
       showToast('💎 +1 for writing today’s line!', null);
     }
@@ -6449,6 +6510,8 @@
       elements.quotesDialog.close();
     } else if (action === 'remove-favorite-quote') {
       removeFavoriteQuote(target.dataset.text);
+    } else if (action === 'focus-journal') {
+      document.getElementById('journal-input')?.focus();
     } else if (action === 'open-journal') {
       openJournal();
     } else if (action === 'close-journal') {
