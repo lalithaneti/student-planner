@@ -538,12 +538,148 @@ body.home-tab .app-header {
 
 /* ---------- Home: due today and today's schedule ---------- */
 
-/* A row of small Home cards (Today is…, and more to come); they wrap onto more rows on phones. */
-.home-tiles {
+/* Home's panels: one three-column grid, in the order and sizes picked with Edit Home. Each panel
+   spans 1 (small), 2 (wide), or 3 (full) columns; on phones every panel takes the whole row. */
+.home-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  margin-top: 14px;
+  margin-top: 8px;
+}
+
+.home-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-panel.size-small { grid-column: span 1; }
+.home-panel.size-wide { grid-column: span 2; }
+.home-panel.size-full { grid-column: span 3; }
+
+@media (max-width: 719px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-panel.size-small,
+  .home-panel.size-wide,
+  .home-panel.size-full {
+    grid-column: 1 / -1;
+  }
+
+  /* Every panel is full width on a phone, so sizes only show on wider screens. */
+  .panel-sizes {
+    display: none;
+  }
+}
+
+/* Panels bring their own outer margins from before the grid; the grid's gap spaces them now. */
+.home-panel > *,
+.panel-body > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.home-panel > .home-box,
+.panel-body,
+.panel-body > .home-box {
+  flex: 1;
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+
+.home-edit-bar.is-editing {
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.home-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-grid.is-editing .home-panel {
+  gap: 6px;
+  padding: 6px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 14px;
+  cursor: grab;
+}
+
+.home-grid.is-editing .home-panel.is-hidden .panel-body {
+  opacity: 0.35;
+}
+
+.home-panel.is-dragging {
+  opacity: 0.5;
+}
+
+.home-panel.is-drop-target {
+  border-color: var(--accent);
+  border-style: solid;
+}
+
+.panel-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.panel-name {
+  font-weight: 700;
+}
+
+.panel-buttons,
+.panel-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.panel-move,
+.panel-size,
+.panel-hide {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.panel-size[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.panel-placeholder {
+  color: var(--text-muted);
+  font-size: 0.9rem;
 }
 
 .home-tile {
@@ -954,20 +1090,6 @@ body.home-tab .app-header {
 
 .fun-day-list {
   margin-top: 16px;
-}
-
-.home-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  margin-top: 14px;
-}
-
-@media (min-width: 720px) {
-  .home-columns {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
 }
 
 .home-box {

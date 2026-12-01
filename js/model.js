@@ -1089,6 +1089,66 @@ const PlannerModel = (() => {
     return match ? match[0] : 'party';
   }
 
+  // ---------- Home layout ----------
+  // Home's panels below the greeting, in their default order and size. Sizes are columns of a
+  // three-column grid: 'small' (1), 'wide' (2), or 'full' (3). state.homeLayout saves your own
+  // order, sizes, and hidden panels as [{ id, size, hidden }].
+  const HOME_PANELS = [
+    { id: 'break', name: 'Break countdown', size: 'full' },
+    { id: 'today-is', name: 'Today is…', size: 'small' },
+    { id: 'quote', name: 'Quote of the day', size: 'small' },
+    { id: 'goal', name: 'Mini-goal', size: 'small' },
+    { id: 'journal', name: 'Journal', size: 'wide' },
+    { id: 'countdowns', name: 'Countdowns', size: 'small' },
+    { id: 'buddy', name: 'Your buddy', size: 'full' },
+    { id: 'due-today', name: 'Due today', size: 'wide' },
+    { id: 'schedule', name: 'Today’s schedule', size: 'small' },
+  ];
+  const HOME_PANEL_SIZES = ['small', 'wide', 'full'];
+
+  // The saved layout, cleaned up: unknown or repeated panels dropped, bad sizes fixed, and any
+  // panel missing from it (like one added in a later version) put at the end with its default.
+  function homeLayout(state) {
+    const defaults = new Map(HOME_PANELS.map((panel) => [panel.id, panel]));
+    const seen = new Set();
+    const layout = [];
+    for (const entry of Array.isArray(state.homeLayout) ? state.homeLayout : []) {
+      if (entry && defaults.has(entry.id) && !seen.has(entry.id)) {
+        seen.add(entry.id);
+        const size = HOME_PANEL_SIZES.includes(entry.size) ? entry.size : defaults.get(entry.id).size;
+        layout.push({ id: entry.id, size, hidden: Boolean(entry.hidden) });
+      }
+    }
+    for (const panel of HOME_PANELS) {
+      if (!seen.has(panel.id)) {
+        layout.push({ id: panel.id, size: panel.size, hidden: false });
+      }
+    }
+    return layout;
+  }
+
+  // A copy of the layout with one panel moved to where another one is.
+  function movePanelTo(layout, id, targetId) {
+    const from = layout.findIndex((entry) => entry.id === id);
+    const to = layout.findIndex((entry) => entry.id === targetId);
+    if (from === -1 || to === -1 || from === to) {
+      return layout;
+    }
+    const moved = [...layout];
+    const [entry] = moved.splice(from, 1);
+    moved.splice(to, 0, entry);
+    return moved;
+  }
+
+  // A copy of the layout with one panel moved up (-1) or down (+1), skipping over hidden ones
+  // so every press visibly moves it.
+  function movePanelBy(layout, id, step) {
+    const visible = layout.filter((entry) => !entry.hidden || entry.id === id);
+    const index = visible.findIndex((entry) => entry.id === id);
+    const target = visible[index + step];
+    return target ? movePanelTo(layout, id, target.id) : layout;
+  }
+
   // ---------- Custom countdowns ----------
   // state.countdowns: { id, name, emoji, date: "YYYY-MM-DD", yearly }. A yearly one (like a
   // birthday) comes around again each year; a one-time one is over the day after its date.
@@ -1399,6 +1459,11 @@ const PlannerModel = (() => {
     funDayLook,
     quoteOfTheDay,
     upcomingCountdowns,
+    HOME_PANELS,
+    HOME_PANEL_SIZES,
+    homeLayout,
+    movePanelTo,
+    movePanelBy,
     validateCountdown,
     validateCustomDay,
     readCalendarFile,

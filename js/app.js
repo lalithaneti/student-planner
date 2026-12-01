@@ -3125,37 +3125,169 @@
     const now = new Date();
     const today = todayKey();
     const nowTime = currentTime();
-    const dueToday = model.unfinishedFirst(model.buildDueList(state).filter((item) => item.date === today));
-    const doneCount = dueToday.filter((item) => item.done).length;
-    const homework =
-      dueToday.length === 0
-        ? '<p class="empty">Nothing due today 🎉</p>'
-        : renderList(dueToday, false);
     elements.home.innerHTML = `
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
       ${renderRecapReady()}
       ${renderGettingStarted()}
-      ${renderBreakCountdown()}
-      <div class="home-tiles">${renderFunDayTile()}${renderQuoteTile()}${renderDailyGoalTile()}${renderJournalTile()}${renderCountdownTile()}</div>
-      ${renderBuddyCard()}
-      <div class="home-columns">
-        <section class="home-box" aria-labelledby="home-homework-heading">
-          <div class="home-box-heading">
-            <h3 class="due-heading" id="home-homework-heading">Due today ${dueToday.length > 0 ? `<span class="count">${doneCount} of ${dueToday.length} done</span>` : ''}</h3>
-            <span class="home-box-actions">
-              <button type="button" class="text-button" data-action="start-study">⏱ Study</button>
-              <button type="button" class="text-button" data-action="open-quick-add">+ Add homework</button>
-            </span>
-          </div>
-          ${homework}
-        </section>
-        <section class="home-box" aria-labelledby="home-schedule-heading">
-          ${renderExamCountdown()}
-          <h3 class="due-heading" id="home-schedule-heading">Today’s schedule</h3>
-          ${renderTodaySchedule(today, nowTime)}
-        </section>
+      ${renderHomeEditBar()}
+      <div class="home-grid${editingHome ? ' is-editing' : ''}">${renderHomePanels(today, nowTime)}</div>`;
+  }
+
+  function renderDueTodayBox(today) {
+    const dueToday = model.unfinishedFirst(model.buildDueList(state).filter((item) => item.date === today));
+    const doneCount = dueToday.filter((item) => item.done).length;
+    const homework = dueToday.length === 0 ? '<p class="empty">Nothing due today 🎉</p>' : renderList(dueToday, false);
+    return `
+      <section class="home-box" aria-labelledby="home-homework-heading">
+        <div class="home-box-heading">
+          <h3 class="due-heading" id="home-homework-heading">Due today ${dueToday.length > 0 ? `<span class="count">${doneCount} of ${dueToday.length} done</span>` : ''}</h3>
+          <span class="home-box-actions">
+            <button type="button" class="text-button" data-action="start-study">⏱ Study</button>
+            <button type="button" class="text-button" data-action="open-quick-add">+ Add homework</button>
+          </span>
+        </div>
+        ${homework}
+      </section>`;
+  }
+
+  function renderScheduleBox(today, nowTime) {
+    return `
+      <section class="home-box" aria-labelledby="home-schedule-heading">
+        ${renderExamCountdown()}
+        <h3 class="due-heading" id="home-schedule-heading">Today’s schedule</h3>
+        ${renderTodaySchedule(today, nowTime)}
+      </section>`;
+  }
+
+  // ---------- Edit Home ----------
+  // Home's panels sit in one three-column grid (one column on phones), in the order and sizes
+  // saved in state.homeLayout. ✎ Edit Home shows tools on each panel: ↑ ↓ to move (or drag on
+  // a laptop), Small / Wide / Full, and Hide / Show. Changes save as they're made.
+
+  let editingHome = false;
+  let draggedPanelId = null;
+
+  const HOME_PANEL_RENDERERS = {
+    break: () => renderBreakCountdown(),
+    'today-is': () => renderFunDayTile(),
+    quote: () => renderQuoteTile(),
+    goal: () => renderDailyGoalTile(),
+    journal: () => renderJournalTile(),
+    countdowns: () => renderCountdownTile(),
+    buddy: () => renderBuddyCard(),
+    'due-today': (today) => renderDueTodayBox(today),
+    schedule: (today, nowTime) => renderScheduleBox(today, nowTime),
+  };
+  const HOME_SIZE_LABELS = { small: 'Small', wide: 'Wide', full: 'Full' };
+
+  function renderHomeEditBar() {
+    if (!editingHome) {
+      return '<div class="home-edit-bar"><button type="button" class="text-button" data-action="edit-home">✎ Edit Home</button></div>';
+    }
+    return `
+      <div class="home-edit-bar is-editing" role="status">
+        <span>Editing Home: move panels with ↑ ↓ (or drag them), pick a size, or hide them.</span>
+        <span class="home-edit-actions">
+          <button type="button" class="text-button" data-action="reset-home">Reset</button>
+          <button type="button" class="primary-button" data-action="edit-home-done">Done</button>
+        </span>
       </div>`;
+  }
+
+  function renderPanelTools(entry, name) {
+    const sizes = model.HOME_PANEL_SIZES.map(
+      (size) =>
+        `<button type="button" class="panel-size" data-action="home-panel-size" data-panel="${entry.id}" data-size="${size}" aria-pressed="${entry.size === size}">${HOME_SIZE_LABELS[size]}</button>`,
+    ).join('');
+    return `
+      <div class="panel-tools">
+        <span class="panel-name">${escapeHtml(name)}</span>
+        <span class="panel-buttons">
+          <button type="button" class="panel-move" data-action="home-panel-move" data-panel="${entry.id}" data-step="-1" aria-label="Move ${escapeHtml(name)} up">↑</button>
+          <button type="button" class="panel-move" data-action="home-panel-move" data-panel="${entry.id}" data-step="1" aria-label="Move ${escapeHtml(name)} down">↓</button>
+          <span class="panel-sizes" role="group" aria-label="Size">${sizes}</span>
+          <button type="button" class="panel-hide" data-action="home-panel-hide" data-panel="${entry.id}">${entry.hidden ? 'Show' : 'Hide'}</button>
+        </span>
+      </div>`;
+  }
+
+  function renderHomePanels(today, nowTime) {
+    const names = new Map(model.HOME_PANELS.map((panel) => [panel.id, panel.name]));
+    return model
+      .homeLayout(state)
+      .filter((entry) => editingHome || !entry.hidden)
+      .map((entry) => {
+        const content = HOME_PANEL_RENDERERS[entry.id](today, nowTime);
+        if (!editingHome) {
+          return content ? `<div class="home-panel size-${entry.size}" data-panel="${entry.id}">${content}</div>` : '';
+        }
+        // While editing, a panel with nothing to show today (like no break coming up) still
+        // gets a placeholder so it can be arranged.
+        const body = content || `<div class="home-box panel-placeholder">Nothing to show here today.</div>`;
+        return `
+          <div class="home-panel size-${entry.size}${entry.hidden ? ' is-hidden' : ''}" data-panel="${entry.id}" draggable="true">
+            ${renderPanelTools(entry, names.get(entry.id))}
+            <div class="panel-body" inert>${body}</div>
+          </div>`;
+      })
+      .join('');
+  }
+
+  // Saves a new layout quietly (each click would otherwise pile up messages) and redraws Home.
+  function changeHomeLayout(change) {
+    state.homeLayout = change(model.homeLayout(state));
+    PlannerStorage.save(state);
+    renderHome();
+  }
+
+  function setHomePanel(id, changes) {
+    changeHomeLayout((layout) => layout.map((entry) => (entry.id === id ? { ...entry, ...changes } : entry)));
+  }
+
+  function resetHomeLayout() {
+    applyChange('Home is back to its original layout.', () => {
+      delete state.homeLayout;
+    });
+  }
+
+  function handleHomeDragStart(event) {
+    const panel = event.target.closest?.('.home-grid.is-editing .home-panel');
+    if (!panel) {
+      return;
+    }
+    draggedPanelId = panel.dataset.panel;
+    panel.classList.add('is-dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', draggedPanelId);
+  }
+
+  function handleHomeDragOver(event) {
+    const target = event.target.closest?.('.home-grid.is-editing .home-panel');
+    if (!draggedPanelId || !target) {
+      return;
+    }
+    event.preventDefault();
+    elements.home.querySelectorAll('.home-panel.is-drop-target').forEach((panel) => panel.classList.remove('is-drop-target'));
+    if (target.dataset.panel !== draggedPanelId) {
+      target.classList.add('is-drop-target');
+    }
+  }
+
+  function handleHomeDrop(event) {
+    const target = event.target.closest?.('.home-grid.is-editing .home-panel');
+    if (!draggedPanelId || !target) {
+      return;
+    }
+    event.preventDefault();
+    const id = draggedPanelId;
+    draggedPanelId = null;
+    changeHomeLayout((layout) => model.movePanelTo(layout, id, target.dataset.panel));
+  }
+
+  function handleHomeDragEnd() {
+    draggedPanelId = null;
+    elements.home.querySelectorAll('.is-dragging, .is-drop-target').forEach((panel) => panel.classList.remove('is-dragging', 'is-drop-target'));
   }
 
   function renderCalendar() {
@@ -6625,6 +6757,23 @@
       elements.quotesDialog.close();
     } else if (action === 'remove-favorite-quote') {
       removeFavoriteQuote(target.dataset.text);
+    } else if (action === 'edit-home') {
+      editingHome = true;
+      renderHome();
+    } else if (action === 'edit-home-done') {
+      editingHome = false;
+      renderHome();
+    } else if (action === 'reset-home') {
+      resetHomeLayout();
+    } else if (action === 'home-panel-move') {
+      const panelId = target.dataset.panel;
+      changeHomeLayout((layout) => model.movePanelBy(layout, panelId, Number(target.dataset.step)));
+      elements.home.querySelector(`[data-action="home-panel-move"][data-panel="${panelId}"][data-step="${target.dataset.step}"]`)?.focus();
+    } else if (action === 'home-panel-size') {
+      setHomePanel(target.dataset.panel, { size: target.dataset.size });
+    } else if (action === 'home-panel-hide') {
+      const entry = model.homeLayout(state).find((candidate) => candidate.id === target.dataset.panel);
+      setHomePanel(entry.id, { hidden: !entry.hidden });
     } else if (action === 'open-countdowns') {
       openCountdowns();
     } else if (action === 'delete-countdown') {
@@ -6787,6 +6936,10 @@
   elements.recapDialog.addEventListener('click', handleRecapClick);
   elements.funDayForm.addEventListener('submit', handleFunDaySubmit);
   elements.countdownForm.addEventListener('submit', handleCountdownSubmit);
+  elements.home.addEventListener('dragstart', handleHomeDragStart);
+  elements.home.addEventListener('dragover', handleHomeDragOver);
+  elements.home.addEventListener('drop', handleHomeDrop);
+  elements.home.addEventListener('dragend', handleHomeDragEnd);
   document.getElementById('countdown-close').addEventListener('click', () => elements.countdownDialog.close());
   document.getElementById('fun-day-close').addEventListener('click', () => elements.funDayDialog.close());
   elements.recapDialog.addEventListener('keydown', handleRecapKey);
