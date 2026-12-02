@@ -13,6 +13,11 @@ const PlannerStickers = (() => {
       <ellipse cx="${x + 14}" cy="${y + 5}" rx="4" ry="2.6" fill="#ff9eb5" opacity="0.65" />`;
   }
 
+  // A heart's outline, its tip at (x, y + r) and its lobes reaching about r above y.
+  function heartShape(x, y, r) {
+    return `M${x} ${y + r} C${x - r * 1.5} ${y} ${x - r} ${y - r * 1.2} ${x} ${y - r * 0.4} C${x + r} ${y - r * 1.2} ${x + r * 1.5} ${y} ${x} ${y + r} Z`;
+  }
+
   const STICKERS = [
     {
       id: 'pencil',
@@ -391,6 +396,54 @@ const PlannerStickers = (() => {
         <circle cx="50" cy="48" r="3.5" fill="#ff8fa8" stroke="#e8637b" stroke-width="1.5" />
         <circle cx="50" cy="60" r="3.5" fill="#a3dc95" stroke="#6fb864" stroke-width="1.5" />
         ${stickerFace(50, 23)}`,
+    },
+    {
+      id: 'holiday-heart-box',
+      name: 'Heart box',
+      group: 'Special',
+      special: true,
+      badge: '⏳ Limited',
+      earnedBy: 'Sold in the Gem shop Feb 1–14',
+      holiday: 'valentines',
+      price: 6,
+      art: `<path d="${heartShape(50, 50, 38)}" fill="#ff8fa8" stroke="#e8637b" stroke-width="3" stroke-linejoin="round" />
+        <path d="${heartShape(50, 50, 28)}" fill="#ffc4d4" />
+        <g fill="#fff3b8" stroke="#e0c252" stroke-width="2.5"><ellipse cx="22" cy="20" rx="9" ry="6" transform="rotate(-25 22 20)" /><ellipse cx="38" cy="18" rx="9" ry="6" transform="rotate(25 38 18)" /></g>
+        <circle cx="30" cy="21" r="4" fill="#ffd97a" stroke="#e0c252" stroke-width="2" />
+        ${stickerFace(50, 50)}`,
+    },
+    {
+      id: 'holiday-pi',
+      name: 'Pi',
+      group: 'Special',
+      special: true,
+      badge: '⏳ Limited',
+      earnedBy: 'Sold in the Gem shop Mar 1–14',
+      holiday: 'pi-day',
+      price: 6,
+      art: `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M37 30 C37 54 35 72 27 88 M63 30 V76 C63 86 72 88 78 81" stroke="#a48ad8" stroke-width="19" />
+          <path d="M37 30 C37 54 35 72 27 88 M63 30 V76 C63 86 72 88 78 81" stroke="#c9b6f2" stroke-width="13" />
+        </g>
+        <rect x="12" y="13" width="76" height="26" rx="13" fill="#c9b6f2" stroke="#a48ad8" stroke-width="3" />
+        ${stickerFace(50, 25)}`,
+    },
+    {
+      id: 'holiday-clover',
+      name: 'Clover',
+      group: 'Special',
+      special: true,
+      badge: '⏳ Limited',
+      earnedBy: 'Sold in the Gem shop Mar 3–17',
+      holiday: 'st-patricks',
+      price: 6,
+      art: `<path d="M53 62 C55 76 59 84 68 93" fill="none" stroke="#6fb864" stroke-width="7" stroke-linecap="round" />
+        <g fill="#a3dc95" stroke="#6fb864" stroke-width="3">
+          <circle cx="50" cy="27" r="18" /><circle cx="50" cy="63" r="18" /><circle cx="32" cy="45" r="18" /><circle cx="68" cy="45" r="18" />
+        </g>
+        <circle cx="50" cy="45" r="19" fill="#a3dc95" />
+        <path d="M36 31 L29 24 M64 31 L71 24 M36 59 L29 66 M64 59 L71 66" stroke="#6fb864" stroke-width="3" stroke-linecap="round" />
+        ${stickerFace(50, 45)}`,
     },
   ];
 
@@ -845,6 +898,56 @@ const PlannerStickers = (() => {
         <circle cx="31" cy="76" r="3.5" fill="#ff8fa8" stroke="#e8637b" stroke-width="1.5" />
         <path d="M50 3 L53.5 10 L61 11 L55.5 16 L57 23.5 L50 19.8 L43 23.5 L44.5 16 L39 11 L46.5 10 Z" fill="#ffd97a" stroke="#e0ad3f" stroke-width="2" stroke-linejoin="round" />`,
     },
+    {
+      id: 'heart-balloons',
+      name: 'Heart balloons',
+      price: 12,
+      width: 12,
+      furniture: true,
+      holiday: 'valentines',
+      art: `<path d="M50 90 Q42 76 34 56 M50 90 Q58 66 64 43 M50 90 Q54 80 57 69" fill="none" stroke="#b9a7b0" stroke-width="1.8" />
+        <path d="${heartShape(34, 42, 14)}" fill="#ff8fa8" stroke="#e8637b" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="${heartShape(64, 28, 15)}" fill="#ffb3c7" stroke="#e58aa5" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="${heartShape(57, 58, 11)}" fill="#c9b6f2" stroke="#a48ad8" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="M26 36 Q27 32 31 31 M56 22 Q57 18 61 17" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.8" />
+        <rect x="43" y="88" width="14" height="10" rx="3" fill="#ffd97a" stroke="#e0ad3f" stroke-width="2" />`,
+    },
+    {
+      id: 'pie-stand',
+      name: 'Pie on a stand',
+      price: 12,
+      width: 12,
+      furniture: true,
+      holiday: 'pi-day',
+      art: `<path d="M40 38 C36 32 44 28 40 22 M58 36 C54 30 62 26 58 20" fill="none" stroke="#cfd6e2" stroke-width="2.5" stroke-linecap="round" />
+        <path d="M36 95 H64 L57 86 H43 Z" fill="#d7dce5" stroke="#a9b1c0" stroke-width="2.5" stroke-linejoin="round" />
+        <rect x="47" y="70" width="6" height="17" fill="#d7dce5" stroke="#a9b1c0" stroke-width="2" />
+        <ellipse cx="50" cy="70" rx="38" ry="6" fill="#eef1f6" stroke="#a9b1c0" stroke-width="2.5" />
+        <path d="M18 66 C18 42 82 42 82 66 Z" fill="#f2c27a" stroke="#c98f3c" stroke-width="3" stroke-linejoin="round" />
+        <path d="M19 65 H81" stroke="#e0a95c" stroke-width="5" stroke-linecap="round" />
+        <text x="50" y="62" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="16" font-weight="700" fill="#b9792e">π</text>`,
+    },
+    {
+      id: 'pot-of-gold',
+      name: 'Pot of gold',
+      price: 12,
+      width: 12,
+      furniture: true,
+      holiday: 'st-patricks',
+      art: `<g fill="none" stroke-width="5" stroke-linecap="round">
+          <path d="M12 62 A38 38 0 0 1 88 62" stroke="#ff9eb5" />
+          <path d="M18 62 A32 32 0 0 1 82 62" stroke="#ffd97a" />
+          <path d="M24 62 A26 26 0 0 1 76 62" stroke="#a3dc95" />
+          <path d="M30 62 A20 20 0 0 1 70 62" stroke="#8fb4ea" />
+        </g>
+        <g fill="#ffd166" stroke="#d99a1f" stroke-width="2">
+          <ellipse cx="38" cy="59" rx="9" ry="5" /><ellipse cx="62" cy="59" rx="9" ry="5" />
+          <ellipse cx="44" cy="53" rx="8" ry="4.5" /><ellipse cx="56" cy="52" rx="8" ry="4.5" /><ellipse cx="50" cy="57" rx="9" ry="5" />
+        </g>
+        <path d="M22 64 H78 C80 84 70 95 50 95 C30 95 20 84 22 64 Z" fill="#6b5a73" stroke="#4a3d52" stroke-width="3" stroke-linejoin="round" />
+        <rect x="18" y="59" width="64" height="9" rx="4.5" fill="#7d6b86" stroke="#4a3d52" stroke-width="2.5" />
+        <path d="M30 74 Q30 84 38 88" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0.35" />`,
+    },
   ];
 
   // ---------- Wallpaper and floors ----------
@@ -951,6 +1054,28 @@ const PlannerStickers = (() => {
       ),
     },
     {
+      id: 'love-notes',
+      name: 'Love notes',
+      price: 12,
+      holiday: 'valentines',
+      pattern: wallTile(
+        `<rect x="5" y="8" width="18" height="13" rx="1.5" fill="#fff" stroke="#e58aa5" stroke-width="1.2" /><path d="M5 8.5 L14 15 L23 8.5" fill="none" stroke="#e58aa5" stroke-width="1.2" stroke-linejoin="round" /><path d="${heartShape(14, 15.5, 2.6)}" fill="#ff8fa8" /><path d="${heartShape(31, 31, 3.2)}" fill="#ffb3c7" />`,
+        '#f1e8ff',
+        6,
+      ),
+    },
+    {
+      id: 'lucky-clovers',
+      name: 'Lucky clovers',
+      price: 12,
+      holiday: 'st-patricks',
+      pattern: wallTile(
+        '<path d="M12 14 Q13 20 16 23" fill="none" stroke="#6fb864" stroke-width="1.4" stroke-linecap="round" /><g fill="#a3dc95"><circle cx="12" cy="9.5" r="3.4" /><circle cx="12" cy="16.5" r="3.4" /><circle cx="8.5" cy="13" r="3.4" /><circle cx="15.5" cy="13" r="3.4" /></g><circle cx="31" cy="31" r="1.5" fill="#ffd97a" /><circle cx="33" cy="8" r="1" fill="#fff" />',
+        '#effaea',
+        10,
+      ),
+    },
+    {
       id: 'wood',
       name: 'Wood panels',
       price: 15,
@@ -1010,6 +1135,17 @@ const PlannerStickers = (() => {
         '<path d="M10 6 V16 M5.7 8.5 L14.3 13.5 M5.7 13.5 L14.3 8.5" stroke="#b9d8f2" stroke-width="1.4" stroke-linecap="round" /><circle cx="28" cy="30" r="1.6" fill="#fff" /><circle cx="33" cy="12" r="1.1" fill="#d6e9f8" /><circle cx="18" cy="34" r="1" fill="#d6e9f8" />',
         '#f4f9ff',
         14,
+      ),
+    },
+    {
+      id: 'graph-paper',
+      name: 'Graph paper',
+      price: 12,
+      holiday: 'pi-day',
+      pattern: floorTile(
+        '<path d="M0 0.5 H40 M0.5 0 V40 M0 20.5 H40 M20.5 0 V40" stroke="#8fb4ea" stroke-width="0.8" opacity="0.7" /><text x="26" y="34" font-family="Georgia, serif" font-size="9" fill="#b7c9ea">π</text>',
+        '#fbfdff',
+        12,
       ),
     },
   ];
@@ -1074,7 +1210,12 @@ const PlannerStickers = (() => {
   // ---------- Limited-time holiday items ----------
   // Furniture, patterns, and stickers marked with a holiday are sold only in its window each year
   // (from and to are month-days, and a window can wrap past New Year). Bought ones are kept for good.
-  const HOLIDAY_WINDOWS = [{ id: 'winter', name: 'Winter holidays', emoji: '❄️', from: '12-01', to: '01-01' }];
+  const HOLIDAY_WINDOWS = [
+    { id: 'winter', name: 'Winter holidays', emoji: '❄️', from: '12-01', to: '01-01' },
+    { id: 'valentines', name: 'Valentine’s Day', emoji: '💝', from: '02-01', to: '02-14' },
+    { id: 'pi-day', name: 'Pi Day', emoji: '🥧', from: '03-01', to: '03-14' },
+    { id: 'st-patricks', name: 'St. Patrick’s Day', emoji: '🍀', from: '03-03', to: '03-17' },
+  ];
 
   // The holiday windows open on a date, each with closesOn, its last day.
   function openHolidays(dateKey) {
