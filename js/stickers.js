@@ -359,6 +359,7 @@ const PlannerStickers = (() => {
       group: 'Special',
       rare: true,
       special: true,
+      badge: '🎓 Special',
       earnedBy: 'Check off a semester’s last 10 assignments on time',
       species: 'mochi',
       color: 'sky',
@@ -374,6 +375,22 @@ const PlannerStickers = (() => {
         <rect x="38" y="138" width="124" height="38" rx="7" fill="#ff8fa8" stroke="#e8637b" stroke-width="3" />
         <text x="100" y="164" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800" fill="#fff">FINALS ✓</text>
         ${holdingHands(46, 154, 150, '#cbe7ff', '#86bfe8')}`,
+    },
+    // Limited time (see HOLIDAY_WINDOWS): bought in the Gem shop during its holiday's window.
+    {
+      id: 'holiday-gingerbread',
+      name: 'Gingerbread',
+      group: 'Special',
+      special: true,
+      badge: '⏳ Limited',
+      earnedBy: 'Sold in the Gem shop in December',
+      holiday: 'winter',
+      price: 6,
+      art: `<path d="M50 6 C62 6 68 14 68 24 C68 30 66 34 62 37 L80 40 C90 42 90 56 80 56 L66 55 L70 82 C72 93 59 96 56 88 L50 74 L44 88 C41 96 28 93 30 82 L34 55 L20 56 C10 56 10 42 20 40 L38 37 C34 34 32 30 32 24 C32 14 38 6 50 6 Z" fill="#dc9a62" stroke="#b06a36" stroke-width="3" stroke-linejoin="round" />
+        <path d="M17 45 L20 50 L23 45 L26 50 M74 45 L77 50 L80 45 L83 50 M33 83 L36 87 L39 83 M61 83 L64 87 L67 83" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="50" cy="48" r="3.5" fill="#ff8fa8" stroke="#e8637b" stroke-width="1.5" />
+        <circle cx="50" cy="60" r="3.5" fill="#a3dc95" stroke="#6fb864" stroke-width="1.5" />
+        ${stickerFace(50, 23)}`,
     },
   ];
 
@@ -809,6 +826,25 @@ const PlannerStickers = (() => {
         <path d="M30 56 C38 50 62 50 70 56" fill="none" stroke="#f6c6d6" stroke-width="3" stroke-linecap="round" />
         <path d="M50 84 C44 79 40 76 42 73 C44 70 48 71 50 74 C52 71 56 70 58 73 C60 76 56 79 50 84 Z" fill="#fff" stroke="#e58aa5" stroke-width="1.5" />`,
     },
+    // Limited time (see HOLIDAY_WINDOWS): sold only in its holiday's window.
+    {
+      id: 'holiday-tree',
+      name: 'Little tree',
+      price: 14,
+      width: 14,
+      furniture: true,
+      holiday: 'winter',
+      art: `<rect x="45" y="76" width="10" height="11" fill="#a0714f" stroke="#7a5236" stroke-width="2" />
+        <path d="M34 85 H66 L61 98 H39 Z" fill="#ff8fa8" stroke="#e8637b" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="M50 14 L72 46 H61 L82 78 H18 L39 46 H28 Z" fill="#8fd4a0" stroke="#5fae74" stroke-width="3" stroke-linejoin="round" />
+        <path d="M37 50 Q50 58 63 48 M29 72 Q50 82 72 70" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 4.5" />
+        <circle cx="45" cy="40" r="3.5" fill="#ff8fa8" stroke="#e8637b" stroke-width="1.5" />
+        <circle cx="58" cy="60" r="4" fill="#8fb4ea" stroke="#6588c4" stroke-width="1.5" />
+        <circle cx="40" cy="63" r="4" fill="#ffd166" stroke="#e0ad3f" stroke-width="1.5" />
+        <circle cx="66" cy="74" r="3.5" fill="#c9b6f2" stroke="#a48ad8" stroke-width="1.5" />
+        <circle cx="31" cy="76" r="3.5" fill="#ff8fa8" stroke="#e8637b" stroke-width="1.5" />
+        <path d="M50 3 L53.5 10 L61 11 L55.5 16 L57 23.5 L50 19.8 L43 23.5 L44.5 16 L39 11 L46.5 10 Z" fill="#ffd97a" stroke="#e0ad3f" stroke-width="2" stroke-linejoin="round" />`,
+    },
   ];
 
   // ---------- Wallpaper and floors ----------
@@ -904,6 +940,17 @@ const PlannerStickers = (() => {
       ),
     },
     {
+      id: 'candy-cane',
+      name: 'Candy canes',
+      price: 12,
+      holiday: 'winter',
+      pattern: wallTile(
+        '<path d="M16 34 V14 C16 6 28 6 28 14 V16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" /><path d="M16 34 V14 C16 6 28 6 28 14 V16" fill="none" stroke="#ff8fa8" stroke-width="5" stroke-linecap="round" stroke-dasharray="3 3" /><circle cx="6" cy="6" r="1.3" fill="#fff" /><circle cx="36" cy="30" r="1.3" fill="#fff" />',
+        '#cdebd6',
+        7,
+      ),
+    },
+    {
       id: 'wood',
       name: 'Wood panels',
       price: 15,
@@ -954,6 +1001,17 @@ const PlannerStickers = (() => {
     },
     { id: 'light-wood', name: 'Light wood', price: 15, pattern: floorboards('#f0c995', '#c99a62') },
     { id: 'dark-wood', name: 'Dark wood', price: 15, pattern: floorboards('#9a6a46', '#6f4a30') },
+    {
+      id: 'fresh-snow',
+      name: 'Fresh snow',
+      price: 12,
+      holiday: 'winter',
+      pattern: floorTile(
+        '<path d="M10 6 V16 M5.7 8.5 L14.3 13.5 M5.7 13.5 L14.3 8.5" stroke="#b9d8f2" stroke-width="1.4" stroke-linecap="round" /><circle cx="28" cy="30" r="1.6" fill="#fff" /><circle cx="33" cy="12" r="1.1" fill="#d6e9f8" /><circle cx="18" cy="34" r="1" fill="#d6e9f8" />',
+        '#f4f9ff',
+        14,
+      ),
+    },
   ];
 
   // Where each surface's patterns and choices are kept in the planner.
@@ -976,20 +1034,24 @@ const PlannerStickers = (() => {
     return picked && ownsSurface(state, kind, picked.id) ? picked : SURFACES[kind].patterns[0];
   }
 
-  // The Gem shop's patterns for a surface, each marked 'owned', 'affordable', or 'short' (not enough gems).
-  function surfaceShop(state, kind) {
+  // The Gem shop's patterns for a surface, each marked 'owned', 'affordable', or 'short' (not enough
+  // gems), with its holiday (or null). Holiday ones are left out outside their window unless owned.
+  function surfaceShop(state, kind, todayKey) {
     const balance = PlannerBuddy.gemBalance(state);
-    return SURFACES[kind].patterns.map((pattern) => ({
-      id: pattern.id,
-      price: pattern.price,
-      status: ownsSurface(state, kind, pattern.id) ? 'owned' : balance >= pattern.price ? 'affordable' : 'short',
-    }));
+    return SURFACES[kind].patterns
+      .filter((pattern) => ownsSurface(state, kind, pattern.id) || onSale(pattern, todayKey))
+      .map((pattern) => ({
+        id: pattern.id,
+        price: pattern.price,
+        holiday: pattern.holiday || null,
+        status: ownsSurface(state, kind, pattern.id) ? 'owned' : balance >= pattern.price ? 'affordable' : 'short',
+      }));
   }
 
-  // Buys a pattern and puts it in. Returns false (and changes nothing) if it isn't sold, is
-  // already owned, or costs more gems than there are.
-  function buySurface(state, kind, id) {
-    const offer = surfaceShop(state, kind).find((item) => item.id === id);
+  // Buys a pattern and puts it in. Returns false (and changes nothing) if it isn't sold (today),
+  // is already owned, or costs more gems than there are.
+  function buySurface(state, kind, id, todayKey) {
+    const offer = surfaceShop(state, kind, todayKey).find((item) => item.id === id);
     if (!offer || offer.status !== 'affordable') {
       return false;
     }
@@ -1006,6 +1068,58 @@ const PlannerStickers = (() => {
       return false;
     }
     state[SURFACES[kind].picked] = id;
+    return true;
+  }
+
+  // ---------- Limited-time holiday items ----------
+  // Furniture, patterns, and stickers marked with a holiday are sold only in its window each year
+  // (from and to are month-days, and a window can wrap past New Year). Bought ones are kept for good.
+  const HOLIDAY_WINDOWS = [{ id: 'winter', name: 'Winter holidays', emoji: '❄️', from: '12-01', to: '01-01' }];
+
+  // The holiday windows open on a date, each with closesOn, its last day.
+  function openHolidays(dateKey) {
+    if (!dateKey) {
+      return [];
+    }
+    const year = Number(dateKey.slice(0, 4));
+    const monthDay = dateKey.slice(5);
+    return HOLIDAY_WINDOWS.flatMap((holiday) => {
+      if (holiday.from <= holiday.to) {
+        return holiday.from <= monthDay && monthDay <= holiday.to ? [{ ...holiday, closesOn: `${year}-${holiday.to}` }] : [];
+      }
+      if (monthDay >= holiday.from) {
+        return [{ ...holiday, closesOn: `${year + 1}-${holiday.to}` }];
+      }
+      return monthDay <= holiday.to ? [{ ...holiday, closesOn: `${year}-${holiday.to}` }] : [];
+    });
+  }
+
+  // Whether an item can be bought on a date: everyday items always, holiday ones in their window.
+  function onSale(item, dateKey) {
+    return !item.holiday || openHolidays(dateKey).some((holiday) => holiday.id === item.holiday);
+  }
+
+  // Holiday stickers in the shop: owned ones, and ones on sale today.
+  function stickerShop(state, todayKey) {
+    const balance = PlannerBuddy.gemBalance(state);
+    const owned = new Set(foundStickers(state).map((entry) => entry.id));
+    return SPECIAL_STICKERS.filter((sticker) => sticker.holiday && (owned.has(sticker.id) || onSale(sticker, todayKey))).map((sticker) => ({
+      id: sticker.id,
+      price: sticker.price,
+      holiday: sticker.holiday,
+      status: owned.has(sticker.id) ? 'owned' : balance >= sticker.price ? 'affordable' : 'short',
+    }));
+  }
+
+  // Buys a holiday sticker into the sticker book. Returns false (and changes nothing) if it isn't
+  // sold today, is already owned, or costs more gems than there are.
+  function buySticker(state, id, todayKey) {
+    const offer = stickerShop(state, todayKey).find((item) => item.id === id);
+    if (!offer || offer.status !== 'affordable') {
+      return false;
+    }
+    state.stickerBook = { ...state.stickerBook, found: [...foundStickers(state), { id, boughtOn: todayKey }] };
+    state.gemsSpent = (state.gemsSpent || 0) + offer.price;
     return true;
   }
 
@@ -1248,21 +1362,23 @@ const PlannerStickers = (() => {
     return FURNITURE.filter((piece) => (state.ownedFurniture || []).includes(piece.id));
   }
 
-  // The Gem shop's Room section: each piece marked 'owned', 'affordable', or 'short' (not enough gems).
-  function furnitureShop(state) {
+  // The Gem shop's Room section: each piece marked 'owned', 'affordable', or 'short' (not enough
+  // gems), with its holiday (or null). Holiday pieces are left out outside their window unless owned.
+  function furnitureShop(state, todayKey) {
     const balance = PlannerBuddy.gemBalance(state);
     const owned = new Set(ownedFurniture(state).map((piece) => piece.id));
-    return FURNITURE.map((piece) => ({
+    return FURNITURE.filter((piece) => owned.has(piece.id) || onSale(piece, todayKey)).map((piece) => ({
       id: piece.id,
       price: piece.price,
+      holiday: piece.holiday || null,
       status: owned.has(piece.id) ? 'owned' : balance >= piece.price ? 'affordable' : 'short',
     }));
   }
 
-  // Buys a piece of furniture. Returns false (and changes nothing) if it isn't sold, is already
-  // owned, or costs more gems than there are.
-  function buyFurniture(state, id) {
-    const offer = furnitureShop(state).find((item) => item.id === id);
+  // Buys a piece of furniture. Returns false (and changes nothing) if it isn't sold (today), is
+  // already owned, or costs more gems than there are.
+  function buyFurniture(state, id, todayKey) {
+    const offer = furnitureShop(state, todayKey).find((item) => item.id === id);
     if (!offer || offer.status !== 'affordable') {
       return false;
     }
@@ -1545,6 +1661,10 @@ const PlannerStickers = (() => {
     ownedFurniture,
     furnitureShop,
     buyFurniture,
+    HOLIDAY_WINDOWS,
+    openHolidays,
+    stickerShop,
+    buySticker,
     visitorId,
     visitorSemester,
     VISITOR_TIME_LINES,

@@ -5585,6 +5585,19 @@ button.buddy-path-chest:not(.is-ready) {
   color: #f2c94c;
 }
 
+/* The Gem shop's limited-time shelf, at the top. */
+.limited-shelf {
+  margin: 12px 0 20px;
+  padding: 4px 14px 14px;
+  border: 2px dashed color-mix(in srgb, #8fd4a0 70%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, #8fd4a0 10%, var(--surface));
+}
+
+.limited-shelf-note {
+  margin: 0 0 4px;
+}
+
 /* A missing special sticker's how-to-earn line. */
 .sticker-earned-by {
   color: var(--text-muted);

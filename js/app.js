@@ -1604,11 +1604,48 @@
       elements.shopDialog.showModal();
     }
     if (section === 'room') {
-      elements.shopDialog.querySelector('#shop-room-heading').scrollIntoView({ block: 'start' });
+      // A limited-time shelf sells room things too, so it comes first while one is open.
+      (elements.shopDialog.querySelector('.limited-shelf') || elements.shopDialog.querySelector('#shop-room-heading')).scrollIntoView({ block: 'start' });
     }
   }
 
   const SHOP_POSITIONS = { start: 'Start of', middle: 'Middle of', end: 'End of' };
+
+  // ?shop-date=MM-DD in the address shows (and sells) the limited-time shelf as on that day.
+  const SHOP_DATE_PREVIEW = (() => {
+    const monthDay = new URLSearchParams(location.search).get('shop-date');
+    return monthDay && /^\d{2}-\d{2}$/.test(monthDay) && model.isValidDateKey(`2026-${monthDay}`) ? monthDay : null;
+  })();
+
+  // The day the shop's limited-time items go by: today, or the next time the preview's date comes.
+  function shopDate() {
+    const today = todayKey();
+    if (!SHOP_DATE_PREVIEW) {
+      return today;
+    }
+    const year = Number(today.slice(0, 4)) + (SHOP_DATE_PREVIEW < today.slice(5) ? 1 : 0);
+    return `${year}-${SHOP_DATE_PREVIEW}`;
+  }
+
+  // The ⏳ Limited time shelf: each open holiday's items, with how long they're here.
+  function renderLimitedShelf() {
+    const date = shopDate();
+    const preview = SHOP_DATE_PREVIEW ? `<p class="hint">Previewing the shop on ${model.formatDate(date)}.</p>` : '';
+    const shelves = PlannerStickers.openHolidays(date).map((holiday) => {
+      const daysLeft = model.daysBetween(date, holiday.closesOn);
+      const left = daysLeft === 0 ? 'Last day!' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
+      const onShelf = (item) => item.holiday === holiday.id;
+      return `<section class="limited-shelf" aria-label="Limited time: ${holiday.name}">
+          <h3 class="shop-section-heading">⏳ Limited time: ${holiday.emoji} ${holiday.name}</h3>
+          <p class="limited-shelf-note"><strong>Here until ${model.formatMonthDay(holiday.closesOn)} · ${left}</strong> What you buy is yours for good.</p>
+          <ul class="shop-grid">${renderFurnitureCards(onShelf)}${renderSurfaceCards('wall', onShelf)}${renderSurfaceCards('floor', onShelf)}${renderStickerCards(onShelf)}</ul>
+        </section>`;
+    });
+    return preview + shelves.join('');
+  }
+
+  // In the everyday sections: everyday items, and holiday items once owned.
+  const everyday = (item) => !item.holiday || item.status === 'owned';
 
   // A tiny picture of a theme: its sky, ground, and path colors.
   function themeSwatch(themeId) {
@@ -1656,6 +1693,7 @@
     elements.shopDialog.innerHTML = `
       <h2 id="shop-heading">Gem shop</h2>
       <p class="shop-balance">You have <strong>💎 ${buddy.gemBalance(state)}</strong>. Earn gems by checking things off on time.</p>
+      ${renderLimitedShelf()}
       <h3 class="shop-section-heading">Path themes</h3>
       <h3 class="due-heading">${escapeHtml(semester.name)}’s seasons</h3>
       <ul class="shop-grid">${cards(seasons)}</ul>
@@ -1666,19 +1704,21 @@
       <p class="buddy-muted">Themes you buy are yours in every semester. Switching is free, and each semester keeps its own.</p>
       <h3 class="shop-section-heading" id="shop-room-heading">Room</h3>
       <h3 class="due-heading">Furniture</h3>
-      <ul class="shop-grid">${renderFurnitureCards()}</ul>
+      <ul class="shop-grid">${renderFurnitureCards(everyday)}</ul>
       <p class="buddy-muted">Furniture goes in your buddy’s room with 🎨 Decorate on the Study Buddy tab, as many times as you like.</p>
       <h3 class="due-heading">Wallpaper</h3>
-      <ul class="shop-grid">${renderSurfaceCards('wall')}</ul>
+      <ul class="shop-grid">${renderSurfaceCards('wall', everyday)}</ul>
       <h3 class="due-heading">Floors</h3>
-      <ul class="shop-grid">${renderSurfaceCards('floor')}</ul>
+      <ul class="shop-grid">${renderSurfaceCards('floor', everyday)}</ul>
       <p class="buddy-muted">Wallpaper and floors you buy are yours to keep. Switching is free.</p>
       <div class="button-row"><button type="button" class="text-button" data-action="close-shop">Close</button></div>`;
   }
 
-  function renderFurnitureCards() {
+  // The shop's furniture cards that pass `shows` (everyday, or one holiday's).
+  function renderFurnitureCards(shows) {
     const balance = buddy.gemBalance(state);
-    return PlannerStickers.furnitureShop(state)
+    return PlannerStickers.furnitureShop(state, shopDate())
+      .filter(shows)
       .map((item) => {
         const piece = PlannerStickers.findSticker(item.id);
         const action =
@@ -1703,11 +1743,13 @@
     floor: { label: 'For your buddy’s floor', what: 'floor', goesIn: 'goes in' },
   };
 
-  // The shop's cards for wallpaper ('wall') or floors ('floor'): In use, Use, Buy, or not enough gems yet.
-  function renderSurfaceCards(kind) {
+  // The shop's cards for wallpaper ('wall') or floors ('floor') that pass `shows`: In use, Use, Buy,
+  // or not enough gems yet.
+  function renderSurfaceCards(kind, shows) {
     const balance = buddy.gemBalance(state);
     const inUse = PlannerStickers.roomSurface(state, kind).id;
-    return PlannerStickers.surfaceShop(state, kind)
+    return PlannerStickers.surfaceShop(state, kind, shopDate())
+      .filter(shows)
       .map((item) => {
         const pattern = PlannerStickers.findSurface(kind, item.id);
         const data = `data-surface="${kind}" data-pattern-id="${item.id}"`;
@@ -1732,6 +1774,29 @@
       .join('');
   }
 
+  // Holiday sticker cards that pass `shows`.
+  function renderStickerCards(shows) {
+    const balance = buddy.gemBalance(state);
+    return PlannerStickers.stickerShop(state, shopDate())
+      .filter(shows)
+      .map((item) => {
+        const sticker = PlannerStickers.findSticker(item.id);
+        const action =
+          item.status === 'owned'
+            ? '<span class="shop-in-use">Yours ✓</span>'
+            : item.status === 'short'
+              ? `<button type="button" class="secondary-button" disabled>Need 💎 ${item.price - balance} more</button>`
+              : `<button type="button" class="primary-button" data-action="shop-buy-sticker" data-sticker-id="${item.id}">Buy for 💎 ${item.price}</button>`;
+        return `<li class="shop-card">
+            <span class="shop-furniture-preview">${PlannerStickers.drawSticker(sticker)}</span>
+            <strong>${sticker.name}</strong>
+            <span class="buddy-muted">Sticker</span>
+            ${action}
+          </li>`;
+      })
+      .join('');
+  }
+
   // A wallpaper preview is the wall's shape. A floor preview is a tiny room: a plain wall with the
   // floor below it in its true shape, so the pattern isn't stretched.
   function renderSurfacePreview(kind, pattern) {
@@ -1740,7 +1805,7 @@
   }
 
   async function buySurface(kind, patternId) {
-    const offer = PlannerStickers.surfaceShop(state, kind).find((item) => item.id === patternId);
+    const offer = PlannerStickers.surfaceShop(state, kind, shopDate()).find((item) => item.id === patternId);
     if (!offer || offer.status !== 'affordable') {
       return;
     }
@@ -1752,7 +1817,7 @@
     if (answer !== 'buy') {
       return;
     }
-    applyChange(`Bought the ${name} ${what}! It’s in the room now 🎉`, () => PlannerStickers.buySurface(state, kind, patternId));
+    applyChange(`Bought the ${name} ${what}! It’s in the room now 🎉`, () => PlannerStickers.buySurface(state, kind, patternId, shopDate()));
     renderThemeShop();
   }
 
@@ -1763,7 +1828,7 @@
   }
 
   async function buyFurniture(furnitureId) {
-    const offer = PlannerStickers.furnitureShop(state).find((item) => item.id === furnitureId);
+    const offer = PlannerStickers.furnitureShop(state, shopDate()).find((item) => item.id === furnitureId);
     if (!offer || offer.status !== 'affordable') {
       return;
     }
@@ -1774,7 +1839,23 @@
     if (answer !== 'buy') {
       return;
     }
-    applyChange(`Bought the ${name}! Find it in 🎨 Decorate 🎉`, () => PlannerStickers.buyFurniture(state, furnitureId));
+    applyChange(`Bought the ${name}! Find it in 🎨 Decorate 🎉`, () => PlannerStickers.buyFurniture(state, furnitureId, shopDate()));
+    renderThemeShop();
+  }
+
+  async function buySticker(stickerId) {
+    const offer = PlannerStickers.stickerShop(state, shopDate()).find((item) => item.id === stickerId);
+    if (!offer || offer.status !== 'affordable') {
+      return;
+    }
+    const name = PlannerStickers.findSticker(stickerId).name;
+    const answer = await askChoice(`Buy the ${name} sticker for 💎 ${offer.price}? It goes in your sticker book, ready for 🎨 Decorate.`, [
+      { value: 'buy', label: `Buy for 💎 ${offer.price}`, className: 'primary-button' },
+    ]);
+    if (answer !== 'buy') {
+      return;
+    }
+    applyChange(`Bought the ${name} sticker! It’s in your sticker book 🎉`, () => PlannerStickers.buySticker(state, stickerId, shopDate()));
     renderThemeShop();
   }
 
@@ -5685,7 +5766,7 @@
         const label = found.has(sticker.id) ? sticker.name : '?';
         // A missing special sticker says how to earn it, since no chest holds it.
         const kindLabel = sticker.special
-          ? `<span class="sticker-rare-label">🎓 Special</span>${found.has(sticker.id) ? '' : `<span class="sticker-earned-by">${sticker.earnedBy}</span>`}`
+          ? `<span class="sticker-rare-label">${sticker.badge}</span>${found.has(sticker.id) ? '' : `<span class="sticker-earned-by">${sticker.earnedBy}</span>`}`
           : sticker.rare
             ? '<span class="sticker-rare-label">✨ Rare</span>'
             : '';
@@ -6783,6 +6864,8 @@
       layerPageSticker(action === 'page-sticker-to-front');
     } else if (action === 'open-shop') {
       openThemeShop(target.dataset.shopSection || null);
+    } else if (action === 'shop-buy-sticker') {
+      buySticker(target.dataset.stickerId);
     } else if (action === 'shop-buy-furniture') {
       buyFurniture(target.dataset.furnitureId);
     } else if (action === 'shop-buy-surface') {
