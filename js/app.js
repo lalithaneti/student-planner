@@ -3212,6 +3212,7 @@
     elements.home.innerHTML = `
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
+      ${renderWeeklyReview()}
       ${renderFinalsStretch()}
       ${renderRecapReady()}
       ${renderGettingStarted()}
@@ -5220,6 +5221,88 @@
       </section>`;
   }
 
+  // ---------- Weekly review ----------
+  // A Home card on Sunday and Monday: last week's check-offs, the week ahead's busiest day (with
+  // a bar for each day), and its exams. Hide keeps it away until next Sunday.
+  // ?review-date=MM-DD shows the card as it would be on that date this year.
+
+  const REVIEW_DATE_PREVIEW = (() => {
+    const value = new URLSearchParams(location.search).get('review-date');
+    return value && /^\d{2}-\d{2}$/.test(value) ? value : null;
+  })();
+  let reviewPreviewHidden = false;
+
+  function reviewDate() {
+    return REVIEW_DATE_PREVIEW ? `${todayKey().slice(0, 4)}-${REVIEW_DATE_PREVIEW}` : todayKey();
+  }
+
+  function renderWeeklyReview() {
+    const date = reviewDate();
+    const review = model.isValidDateKey(date) ? buddy.weeklyReview(state, date) : null;
+    const hidden = REVIEW_DATE_PREVIEW ? reviewPreviewHidden : review && state.weeklyReviewHidden === review.aheadStart;
+    if (!review || hidden) {
+      return '';
+    }
+    const { past, days, busiest, exams } = review;
+    let pastLine = 'Nothing was due last week.';
+    if (past.total > 0) {
+      const late = past.lateKnown && past.late > 0 ? ` · ${past.onTime} on time, ${past.late} late` : past.lateKnown && past.done > 0 ? ' · all on time 🎉' : '';
+      pastLine = `<strong>${past.done} of ${past.total}</strong> checked off${late}`;
+    }
+    const tallest = Math.max(1, ...days.map((day) => day.count));
+    const bars = days
+      .map((day) => {
+        const isBusiest = busiest && busiest.dates.includes(day.date);
+        const dayName = model.WEEKDAY_NAMES[model.parseDateKey(day.date).getDay()];
+        return `<li class="review-day${isBusiest ? ' is-busiest' : ''}" title="${model.formatDate(day.date)}: ${day.count} due">
+            <span class="review-count">${day.count}</span>
+            <span class="review-bar" style="--bar: ${day.count / tallest}"></span>
+            <span class="review-day-name">${dayName}</span>
+          </li>`;
+      })
+      .join('');
+    let busiestLine = 'Nothing due this week yet.';
+    if (busiest && busiest.dates.length === 1) {
+      busiestLine = `Busiest day: <strong>${model.formatDate(busiest.dates[0])}</strong> · ${busiest.count} due`;
+    } else if (busiest) {
+      const dayNames = busiest.dates.map((date) => model.WEEKDAY_NAMES[model.parseDateKey(date).getDay()]).join(', ');
+      busiestLine = `Busiest days: <strong>${dayNames}</strong> · ${busiest.count} due each`;
+    }
+    const examLines =
+      exams.length === 0
+        ? '<p class="empty">No exams this week.</p>'
+        : `<ul class="heads-up-lines">${exams
+            .map(
+              ({ exam, plannerClass }) => `<li style="--class-color: ${plannerClass.color}"><span class="swatch" aria-hidden="true"></span>
+                <span>★ <strong>${escapeHtml(plannerClass.name)}</strong> ${escapeHtml(exam.title)} · ${model.formatDate(exam.date)}, ${model.formatTime(exam.startTime)}</span></li>`,
+            )
+            .join('')}</ul>`;
+    const preview = REVIEW_DATE_PREVIEW ? `<p class="hint">Previewing the review for ${model.formatDate(date)}.</p>` : '';
+    return `
+      <section class="home-box weekly-review" aria-labelledby="weekly-review-heading">
+        <div class="home-box-heading">
+          <h3 class="due-heading" id="weekly-review-heading"><span aria-hidden="true">📋</span> Weekly review</h3>
+          <button type="button" class="text-button" data-action="hide-weekly-review">Hide</button>
+        </div>
+        ${preview}
+        <div class="review-columns">
+          <div>
+            <h4 class="review-subheading">Last week <span class="count">${model.formatMonthDay(past.start)}–${model.formatMonthDay(model.addDays(past.start, 6))}</span></h4>
+            <p>${pastLine}</p>
+          </div>
+          <div>
+            <h4 class="review-subheading">This week <span class="count">${model.formatMonthDay(days[0].date)}–${model.formatMonthDay(days[6].date)}</span></h4>
+            <p>${busiestLine}</p>
+            <ol class="review-days" aria-hidden="true">${bars}</ol>
+          </div>
+          <div>
+            <h4 class="review-subheading">Exams this week</h4>
+            ${examLines}
+          </div>
+        </div>
+      </section>`;
+  }
+
   // Called on every render: the check-off that finishes the stretch gives the sticker and celebrates.
   function awardFinalsSticker() {
     if (!PlannerStickers.giveFinalsSticker(state, state.currentSemesterId, todayKey(), currentTime())) {
@@ -6814,6 +6897,16 @@
       weekStart = model.startOfWeek(date);
       currentTab = 'assignments';
       render();
+    } else if (action === 'hide-weekly-review') {
+      if (REVIEW_DATE_PREVIEW) {
+        reviewPreviewHidden = true;
+        render();
+      } else {
+        const review = buddy.weeklyReview(state, todayKey());
+        applyChange('Weekly review hidden until next Sunday.', () => {
+          state.weeklyReviewHidden = review ? review.aheadStart : null;
+        });
+      }
     } else if (action === 'close-getting-started') {
       applyChange('Getting started hidden.', () => {
         state.gettingStartedClosed = true;

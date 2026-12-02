@@ -563,6 +563,56 @@ const PlannerBuddy = (() => {
     };
   }
 
+  // ---------- The weekly review ----------
+  // Home shows it on Sunday and Monday: how last week went, and a look at the week ahead.
+  // On Sunday "last week" is the week ending today and the week ahead starts tomorrow; on
+  // Monday they're the week that just ended and the week starting today.
+
+  function isReviewDay(dateKey) {
+    const weekday = PlannerModel.parseDateKey(dateKey).getDay();
+    return weekday === 0 || weekday === 1;
+  }
+
+  // null on other days. lateKnown is false when there's no buddy, since only the buddy keeps
+  // track of what was checked off late.
+  function weeklyReview(state, todayKey) {
+    if (!isReviewDay(todayKey)) {
+      return null;
+    }
+    const aheadStart = PlannerModel.addDays(PlannerModel.startOfWeek(todayKey), PlannerModel.parseDateKey(todayKey).getDay() === 0 ? 7 : 0);
+    const aheadEnd = PlannerModel.addDays(aheadStart, 6);
+    const pastStart = PlannerModel.addDays(aheadStart, -7);
+    const view = forSemester(state, state.currentSemesterId);
+    const dueList = PlannerModel.buildDueList(view);
+
+    const pastItems = dueList.filter((item) => item.date >= pastStart && item.date < aheadStart);
+    const done = pastItems.filter((item) => item.done);
+    const late = view.buddy ? done.filter((item) => wasDoneLate(view.buddy, item)).length : 0;
+
+    const days = Array.from({ length: 7 }, (_, offset) => {
+      const date = PlannerModel.addDays(aheadStart, offset);
+      return { date, count: dueList.filter((item) => item.date === date).length };
+    });
+    // Every day that ties for the most, so none of them catches you off guard.
+    const most = Math.max(...days.map((day) => day.count));
+    const busiest = most > 0 ? { count: most, dates: days.filter((day) => day.count === most).map((day) => day.date) } : null;
+
+    const classesById = new Map(state.classes.map((plannerClass) => [plannerClass.id, plannerClass]));
+    const exams = (state.exams || [])
+      .filter((exam) => exam.semesterId === state.currentSemesterId && exam.date >= aheadStart && exam.date <= aheadEnd)
+      .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime))
+      .map((exam) => ({ exam, plannerClass: classesById.get(exam.classId) }))
+      .filter((upcoming) => upcoming.plannerClass);
+
+    return {
+      aheadStart,
+      past: { start: pastStart, total: pastItems.length, done: done.length, onTime: done.length - late, late, lateKnown: view.buddy !== null },
+      days,
+      busiest,
+      exams,
+    };
+  }
+
   // ---------- The semester recap ----------
 
   // Everything for one semester's recap slides. A semester still going counts only work due so
@@ -1613,6 +1663,7 @@ const PlannerBuddy = (() => {
     recordStudySession,
     gemBalance,
     weekRecap,
+    weeklyReview,
     semesterRecap,
     semesterSeason,
     ownsTheme,

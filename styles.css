@@ -5607,6 +5607,70 @@ button.buddy-path-chest:not(.is-ready) {
 
 /* ---------- The Finals sticker: the last stretch, and its celebration ---------- */
 
+/* The weekly review card on Home (Sunday and Monday). */
+.weekly-review {
+  margin-bottom: 16px;
+}
+
+.weekly-review p {
+  margin: 0 0 8px;
+}
+
+.weekly-review .empty {
+  margin: 0;
+}
+
+.review-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 24px;
+}
+
+.review-subheading {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.review-subheading .count {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.review-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  align-items: end;
+  max-width: 280px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-day {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.review-bar {
+  width: 100%;
+  height: calc(6px + var(--bar) * 44px);
+  border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+}
+
+.review-day.is-busiest {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.review-day.is-busiest .review-bar {
+  background: var(--accent);
+}
+
 .finals-stretch {
   display: flex;
   align-items: center;
