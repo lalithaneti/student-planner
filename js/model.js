@@ -553,6 +553,68 @@ const PlannerModel = (() => {
     return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
   }
 
+  // ---------- Plan my evening ----------
+  // Assignments placed on the Calendar as blocks of time to work on them, kept in
+  // state.plannedWork as { assignmentId, dueDate (which date of it), date, startTime, endTime }.
+  // A block is as long as the assignment's time estimate, or an hour without one.
+
+  const DEFAULT_PLAN_MINUTES = 60;
+
+  function plannedWorkOf(state) {
+    return (state.plannedWork || []).filter((plan) => plan.semesterId === state.currentSemesterId);
+  }
+
+  function isPlanned(state, assignmentId, dueDate) {
+    return plannedWorkOf(state).some((plan) => plan.assignmentId === assignmentId && plan.dueDate === dueDate);
+  }
+
+  // What's left to place: work not checked off or missed, due by tomorrow, and not on the Calendar yet.
+  function workToPlan(state, todayKey, nowTime) {
+    const tomorrow = addDays(todayKey, 1);
+    return buildDueList(state).filter(
+      (item) => !item.done && item.date <= tomorrow && itemStatus(item, todayKey, nowTime) !== 'missed' && !isPlanned(state, item.assignment.id, item.date),
+    );
+  }
+
+  // Places an item from the due list on a date, starting at startMinutes (staying within the day).
+  function planWork(state, item, date, startMinutes, id) {
+    const length = item.minutes || DEFAULT_PLAN_MINUTES;
+    const plan = {
+      id,
+      semesterId: state.currentSemesterId,
+      assignmentId: item.assignment.id,
+      dueDate: item.date,
+      date,
+      ...shiftedTimes('00:00', minutesToTime(length), startMinutes),
+    };
+    state.plannedWork = [...(state.plannedWork || []), plan];
+    return plan;
+  }
+
+  function plannedWorkOn(state, date) {
+    const classesById = new Map(state.classes.map((plannerClass) => [plannerClass.id, plannerClass]));
+    return plannedWorkOf(state)
+      .filter((plan) => plan.date === date)
+      .map((plan) => {
+        const assignment = state.assignments.find((candidate) => candidate.id === plan.assignmentId);
+        if (!assignment) {
+          return null;
+        }
+        return {
+          kind: 'plan',
+          plan,
+          assignment,
+          plannerClass: classesById.get(assignment.classId) || null,
+          date,
+          startTime: plan.startTime,
+          endTime: plan.endTime,
+          done: isOccurrenceDone(assignment, plan.dueDate),
+          cancelled: false,
+        };
+      })
+      .filter(Boolean);
+  }
+
   // ---------- Moving one-time things on the Calendar ----------
 
   // The one-time thing behind a calendar block that can be moved: an exam, quiz, one-date work
@@ -564,6 +626,7 @@ const PlannerModel = (() => {
       quiz: state.quizzes,
       work: state.workSessions,
       event: state.events,
+      plan: state.plannedWork,
       'rso-event': ((state.rsos || []).find((rso) => rso.id === rsoId) || {}).events,
     };
     const item = (lists[kind] || []).find((candidate) => candidate.id === id) || null;
@@ -957,7 +1020,9 @@ const PlannerModel = (() => {
         endTime: session.endTime,
         cancelled: isMeetingCancelled(session, date),
       }));
-    return [...meetings, ...exams, ...quizzes, ...workSessions, ...rsoMeetingsOn(state, date), ...eventsOn(state, date)].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    return [...meetings, ...exams, ...quizzes, ...workSessions, ...rsoMeetingsOn(state, date), ...eventsOn(state, date), ...plannedWorkOn(state, date)].sort((a, b) =>
+      a.startTime.localeCompare(b.startTime),
+    );
   }
 
   // How far ahead the exam countdown looks.
@@ -979,11 +1044,12 @@ const PlannerModel = (() => {
 
   // One week's schedule: Mon–Fri, plus Saturday and Sunday only when something is on them.
   // startHour and endHour cover 8 AM–6 PM, stretched to fit anything earlier or later.
-  function buildCalendarWeek(state, weekStart) {
+  // evening stretches the hours to midnight, for planning the evening.
+  function buildCalendarWeek(state, weekStart, evening = false) {
     const semester = state.semesters.find((candidate) => candidate.id === state.currentSemesterId);
     const classes = state.classes.filter((plannerClass) => plannerClass.semesterId === state.currentSemesterId);
     let startMinutes = DEFAULT_CALENDAR_HOURS.start * 60;
-    let endMinutes = DEFAULT_CALENDAR_HOURS.end * 60;
+    let endMinutes = evening ? 24 * 60 : DEFAULT_CALENDAR_HOURS.end * 60;
     const days = [0, 1, 2, 3, 4, 5, 6]
       .map((offset) => {
         const date = addDays(weekStart, offset);
@@ -1565,6 +1631,9 @@ const PlannerModel = (() => {
     daysBetween,
     isValidDateKey,
     NOTE_MAX_LENGTH,
+    DEFAULT_PLAN_MINUTES,
+    workToPlan,
+    planWork,
     searchPlanner,
     STUDY_PLAN_DAYS,
     STUDY_PLAN_MAX_DAYS,

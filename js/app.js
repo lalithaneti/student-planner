@@ -2661,6 +2661,10 @@
     if (item.title) {
       return item.title;
     }
+    if (item.assignmentId) {
+      const assignment = findAssignment(item.assignmentId);
+      return assignment ? assignment.title : 'Planned work';
+    }
     const plannerClass = state.classes.find((candidate) => candidate.id === item.classId);
     return `${plannerClass ? plannerClass.name : 'Your'} work session`;
   }
@@ -3167,6 +3171,8 @@
         return { color: block.rso.color, name: `${escapeHtml(block.rso.name)}: ${escapeHtml(block.event.title)}`, place: block.event.location };
       case 'event':
         return { color: block.event.color, name: escapeHtml(block.event.title), place: block.event.location };
+      case 'plan':
+        return { color: planColor(block), name: `<span class="exam-tag">Plan</span> ${escapeHtml(block.assignment.title)}${block.done ? ' ✓' : ''}`, place: '' };
       default:
         return { color: block.plannerClass.color, name: `${escapeHtml(block.plannerClass.name)}${block.meeting.label ? ` ${escapeHtml(block.meeting.label)}` : ''}`, place: block.meeting.location };
     }
@@ -3436,7 +3442,7 @@
   }
 
   function renderCalendar() {
-    const week = model.buildCalendarWeek(state, weekStart);
+    const week = model.buildCalendarWeek(state, weekStart, planningEvening);
     const today = todayKey();
     let notice = '';
     if (!week.hasMeetings) {
@@ -3466,19 +3472,20 @@
       .map((day) => {
         const showNow = day.date === today && nowTime >= `${String(week.startHour).padStart(2, '0')}:00` && model.timeToMinutes(nowTime) <= week.endHour * 60;
         const nowLine = showNow ? `<div class="now-line" style="top: ${timeOffset(nowTime, week.startHour)}px" aria-hidden="true"></div>` : '';
-        const blockRenderers = { exam: renderExamBlock, quiz: renderExamBlock, work: renderWorkBlock, 'rso-event': renderEventBlock, event: renderEventBlock };
+        const blockRenderers = { exam: renderExamBlock, quiz: renderExamBlock, work: renderWorkBlock, 'rso-event': renderEventBlock, event: renderEventBlock, plan: renderPlanBlock };
         const blocks = day.blocks.map((block) => (blockRenderers[block.kind] || renderMeetingBlock)(block, week.startHour)).join('');
-        return `<div class="calendar-day${day.date === today ? ' is-today' : ''}">${blocks}${nowLine}</div>`;
+        return `<div class="calendar-day${day.date === today ? ' is-today' : ''}" data-date="${day.date}">${blocks}${nowLine}</div>`;
       })
       .join('');
     elements.calendar.innerHTML = `
       ${currentClasses().some((plannerClass) => (plannerClass.meetings || []).length > 0) ? renderNextClass() : ''}
-      ${renderWeekNav()}
+      ${renderWeekNav(renderEveningToggle())}
       ${renderBreakBanners(week.days.map((day) => day.date))}
       ${notice}
+      ${planningEvening ? renderPlanTray() : ''}
       <div class="calendar" style="--day-count: ${week.days.length}">
         <div class="calendar-row calendar-headings"><span></span>${headers}</div>
-        <div class="calendar-row calendar-body" style="height: ${hours * HOUR_HEIGHT}px">
+        <div class="calendar-row calendar-body" style="height: ${hours * HOUR_HEIGHT}px" data-start-hour="${week.startHour}">
           <div class="hour-labels">${hourLabels}</div>
           ${columns}
         </div>
@@ -5325,6 +5332,155 @@
   elements.noteRemove.addEventListener('click', () => saveNote(''));
   elements.noteCancel.addEventListener('click', () => elements.noteDialog.close());
 
+  // ---------- Plan my evening ----------
+  // 🌙 Plan my evening on the Calendar stretches it to midnight and shows a tray of work due by
+  // tomorrow. Dragging an assignment from the tray onto a day places a block as long as its time
+  // estimate (an hour without one), in 15-minute steps. Placed blocks drag like other one-time
+  // blocks, and their menu checks the assignment off, changes the time, or takes it off.
+
+  let planningEvening = false;
+  let chipDrag = null;
+  const EVENING_SCROLL_HOUR = 17;
+
+  function renderEveningToggle() {
+    return `<button type="button" class="secondary-button evening-toggle" data-action="toggle-evening" aria-pressed="${planningEvening}">${
+      planningEvening ? 'Done planning' : '🌙 Plan my evening'
+    }</button>`;
+  }
+
+  function planColor(block) {
+    return block.plannerClass ? block.plannerClass.color : 'var(--text-muted)';
+  }
+
+  function renderPlanTray() {
+    const items = model.workToPlan(state, todayKey(), currentTime());
+    const chips = items
+      .map((item) => {
+        const due = item.date === todayKey() ? `due today ${model.formatTime(item.time)}` : item.date < todayKey() ? 'overdue' : `due tomorrow ${model.formatTime(item.time)}`;
+        const length = item.minutes ? `~${durationText(item.minutes)}` : `no estimate · ${durationText(model.DEFAULT_PLAN_MINUTES)}`;
+        return `<li class="plan-chip" style="--class-color: ${item.plannerClass ? item.plannerClass.color : 'var(--text-muted)'}"
+            data-plan-assignment="${item.assignment.id}" data-plan-due="${item.date}">
+            <span class="plan-chip-title">${escapeHtml(item.assignment.title)}</span>
+            <span class="plan-chip-details">${item.plannerClass ? `${escapeHtml(item.plannerClass.name)} · ` : ''}${due} · ${length}</span>
+          </li>`;
+      })
+      .join('');
+    return `
+      <section class="plan-tray" aria-label="Work to place on the calendar">
+        <p class="plan-tray-hint"><strong>Drag onto the calendar</strong> to save time for it. Blocks last the time estimate.</p>
+        ${items.length > 0 ? `<ul class="plan-chips">${chips}</ul>` : '<p class="empty">Nothing left to place. Everything due by tomorrow is done or on the calendar 🎉</p>'}
+      </section>`;
+  }
+
+  function renderPlanBlock(block, startHour) {
+    const { plan, assignment, done } = block;
+    const { style } = blockPlacement(block, startHour);
+    const title = escapeHtml(assignment.title);
+    return `
+      <details class="row-menu class-block-slot" style="${style}">
+        <summary class="class-block is-plan${done ? ' is-done' : ''}" style="--class-color: ${planColor(block)}" ${movableData('plan', plan.id)}
+          title="Planned: ${title}${done ? ' (done)' : ''}">
+          <span class="class-block-name"><span class="exam-tag">Plan</span> ${title}${done ? ' ✓' : ''}</span>
+          <span class="class-block-time">${model.formatTimeRange(block.startTime, block.endTime)}</span>
+        </summary>
+        <div class="row-menu-items">
+          <button type="button" data-action="plan-toggle-done" data-id="${assignment.id}" data-date="${plan.dueDate}" data-done="${done}">${done ? 'Mark not done' : 'Mark done ✓'}</button>
+          ${changeTimeButton('plan', plan.id)}
+          <button type="button" class="danger" data-action="unplan" data-id="${plan.id}">Take off calendar</button>
+        </div>
+      </details>`;
+  }
+
+  // Brings 5 PM to the top of the screen, just under the tray.
+  function scrollToEvening() {
+    const body = elements.calendar.querySelector('.calendar-body');
+    const tray = elements.calendar.querySelector('.plan-tray');
+    if (!body) {
+      return;
+    }
+    const startHour = Number(body.dataset.startHour);
+    const top = body.getBoundingClientRect().top + window.scrollY + (EVENING_SCROLL_HOUR - startHour) * HOUR_HEIGHT;
+    window.scrollTo({ top: Math.max(0, top - (tray ? tray.offsetHeight : 0) - 16), behavior: 'smooth' });
+  }
+
+  // The day and start minute under a point on the screen, or null when it isn't over a day.
+  function calendarSpotAt(x, y) {
+    const column = document.elementFromPoint(x, y)?.closest('.calendar-day[data-date]');
+    if (!column) {
+      return null;
+    }
+    const startHour = Number(column.closest('.calendar-body').dataset.startHour);
+    const offsetMinutes = ((y - column.getBoundingClientRect().top) / HOUR_HEIGHT) * 60;
+    const minutes = startHour * 60 + Math.round(offsetMinutes / DRAG_STEP_MINUTES) * DRAG_STEP_MINUTES;
+    return { column, date: column.dataset.date, minutes: Math.max(0, minutes) };
+  }
+
+  function findTrayItem(chip) {
+    return model.workToPlan(state, todayKey(), currentTime()).find((item) => item.assignment.id === chip.dataset.planAssignment && item.date === chip.dataset.planDue);
+  }
+
+  function startChipDrag(event) {
+    const chip = event.target.closest('.plan-chip');
+    if (!chip || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    const ghost = chip.cloneNode(true);
+    ghost.classList.add('plan-chip-ghost');
+    ghost.style.width = `${chip.offsetWidth}px`;
+    document.body.append(ghost);
+    chip.classList.add('is-picked');
+    chipDrag = { chip, ghost, spot: null };
+    chip.setPointerCapture(event.pointerId);
+    moveChipDrag(event);
+  }
+
+  function moveChipDrag(event) {
+    if (!chipDrag) {
+      return;
+    }
+    const { ghost } = chipDrag;
+    ghost.style.left = `${event.clientX + 8}px`;
+    ghost.style.top = `${event.clientY + 8}px`;
+    elements.calendar.querySelectorAll('.calendar-day.is-drop-target').forEach((column) => column.classList.remove('is-drop-target'));
+    const spot = calendarSpotAt(event.clientX, event.clientY);
+    chipDrag.spot = spot;
+    let label = ghost.querySelector('.plan-chip-when');
+    if (!label) {
+      label = document.createElement('span');
+      label.className = 'plan-chip-when';
+      ghost.append(label);
+    }
+    if (spot) {
+      spot.column.classList.add('is-drop-target');
+      label.textContent = `${weekdayName(spot.date)} ${model.formatTime(model.minutesToTime(Math.min(spot.minutes, 24 * 60 - 1)))}`;
+    } else {
+      label.textContent = 'Drop on a day';
+    }
+  }
+
+  function endChipDrag() {
+    if (!chipDrag) {
+      return;
+    }
+    const { chip, ghost, spot } = chipDrag;
+    chipDrag = null;
+    ghost.remove();
+    chip.classList.remove('is-picked');
+    elements.calendar.querySelectorAll('.calendar-day.is-drop-target').forEach((column) => column.classList.remove('is-drop-target'));
+    const item = findTrayItem(chip);
+    if (!spot || !item) {
+      return;
+    }
+    let plan;
+    applyChange(
+      () => `Planned ${item.assignment.title} for ${weekdayName(plan.date)} ${model.formatTimeRange(plan.startTime, plan.endTime)}.`,
+      () => {
+        plan = model.planWork(state, item, spot.date, spot.minutes, newId('plan'));
+      },
+    );
+  }
+
   // ---------- Search ----------
   // The Assignments tab's search box swaps the list for what matches, with the same checkboxes
   // and ⋯ menus as everywhere else. Clearing it (or Esc, or picking a view) brings the list back.
@@ -7024,6 +7180,19 @@
           state.workSessions = (state.workSessions || []).filter((session) => session.classId !== id);
         });
       }
+    } else if (action === 'toggle-evening') {
+      planningEvening = !planningEvening;
+      renderCalendar();
+      if (planningEvening) {
+        scrollToEvening();
+      }
+    } else if (action === 'plan-toggle-done') {
+      setAssignmentDone(assignment, date, target.dataset.done !== 'true');
+    } else if (action === 'unplan') {
+      const plan = (state.plannedWork || []).find((candidate) => candidate.id === id);
+      applyChange(`Took ${movableItemName(plan)} off the calendar.`, () => {
+        state.plannedWork = state.plannedWork.filter((candidate) => candidate.id !== id);
+      });
     } else if (action === 'open-study-plan') {
       openStudyPlan(id);
     } else if (action === 'open-estimate') {
@@ -7458,6 +7627,14 @@
   elements.calendar.addEventListener('pointerup', endBlockDrag);
   elements.calendar.addEventListener('pointercancel', () => {
     blockDrag = null;
+    renderCalendar();
+  });
+  elements.calendar.addEventListener('pointerdown', startChipDrag);
+  elements.calendar.addEventListener('pointermove', moveChipDrag);
+  elements.calendar.addEventListener('pointerup', endChipDrag);
+  elements.calendar.addEventListener('pointercancel', () => {
+    chipDrag?.ghost.remove();
+    chipDrag = null;
     renderCalendar();
   });
   elements.quickAddForm.addEventListener('submit', handleQuickAddSubmit);

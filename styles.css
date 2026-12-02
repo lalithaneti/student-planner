@@ -1745,6 +1745,105 @@ button:focus-visible {
   color: var(--text);
 }
 
+/* Plan my evening: a tray of work that stays in view while scrolling, chips to drag from it,
+   and dashed "Plan" blocks on the calendar. */
+.evening-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.plan-tray {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.plan-tray-hint {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.plan-tray .empty {
+  margin: 0;
+}
+
+.plan-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-chip {
+  display: grid;
+  gap: 1px;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--class-color);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--class-color) 18%, var(--surface));
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.plan-chip.is-picked {
+  opacity: 0.4;
+}
+
+.plan-chip-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.plan-chip-details {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.plan-chip-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0.95;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
+  cursor: grabbing;
+}
+
+.plan-chip-when {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.calendar-day.is-drop-target {
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.class-block.is-plan {
+  border: 1px dashed var(--class-color);
+  border-left: 4px solid var(--class-color);
+  background: color-mix(in srgb, var(--class-color) 22%, var(--surface));
+}
+
+.class-block.is-plan.is-done {
+  opacity: 0.6;
+}
+
+.class-block.is-plan.is-done .class-block-name {
+  text-decoration: line-through;
+}
+
 /* The Assignments tab's search box. */
 .search-row {
   margin-bottom: 12px;
