@@ -1624,6 +1624,7 @@ const PlannerBuddy = (() => {
     totalPoints,
     pointsForCheckingOff,
     recordCheckOff,
+    wasDoneLate,
     stageFor,
     moodFor,
     validateName,

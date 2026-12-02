@@ -347,6 +347,39 @@ const PlannerStickers = (() => {
     },
   ];
 
+  const RAINBOW_SHINE = ['#ffd6e6', '#fff0b8', '#c9f5dc', '#c7e4ff', '#e3d2ff'];
+
+  // Special stickers are earned by doing something, never found in a chest, and drawn like rare ones.
+  // The Finals sticker: check off the semester's last 10 assignments on time.
+  const FINALS_STICKER_ID = 'special-finals';
+  const SPECIAL_STICKERS = [
+    {
+      id: FINALS_STICKER_ID,
+      name: 'Finals',
+      group: 'Special',
+      rare: true,
+      special: true,
+      earnedBy: 'Check off a semester’s last 10 assignments on time',
+      species: 'mochi',
+      color: 'sky',
+      mood: 'happy',
+      shine: ['#fff6da', '#ffe08a', '#fff3c4', '#ffd36b', '#fff6da'],
+      edge: '#d99a1f',
+      buddyPlace: { x: 14, y: -6, size: 172 },
+      prop: `<g fill="#ff8fa8"><rect x="30" y="30" width="7" height="12" rx="2" transform="rotate(-20 33 36)" /><rect x="158" y="84" width="7" height="12" rx="2" transform="rotate(25 161 90)" /></g>
+        <g fill="#8fb4ea"><rect x="152" y="26" width="7" height="12" rx="2" transform="rotate(30 155 32)" /><rect x="34" y="96" width="7" height="12" rx="2" transform="rotate(-35 37 102)" /></g>
+        <g fill="#a3dc95"><circle cx="64" cy="20" r="4" /><circle cx="172" cy="58" r="4" /></g>
+        <path d="M24 150 L44 144 V178 L24 172 L33 161 Z" fill="#e8637b" stroke="#c94a63" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="M176 150 L156 144 V178 L176 172 L167 161 Z" fill="#e8637b" stroke="#c94a63" stroke-width="2.5" stroke-linejoin="round" />
+        <rect x="38" y="138" width="124" height="38" rx="7" fill="#ff8fa8" stroke="#e8637b" stroke-width="3" />
+        <text x="100" y="164" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800" fill="#fff">FINALS ✓</text>
+        ${holdingHands(46, 154, 150, '#cbe7ff', '#86bfe8')}`,
+    },
+  ];
+
+  // Every sticker in the book, in its order: common, rare, then special.
+  const BOOK_STICKERS = [...STICKERS, ...RARE_STICKERS, ...SPECIAL_STICKERS];
+
   function drawRareSticker(sticker) {
     const { x, y, size } = sticker.buddyPlace || { x: 4, y: 4, size: 192 };
     const buddy = PlannerBuddy.drawBuddy(3, 0, sticker.mood || 'happy', sticker.wearing || {}, sticker.color, sticker.species).replace(
@@ -354,15 +387,14 @@ const PlannerStickers = (() => {
       `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 200 200">`,
     );
     const shineId = `sticker-shine-${sticker.id}`;
+    const stops = (sticker.shine || RAINBOW_SHINE)
+      .map((color, index, colors) => `<stop offset="${index / (colors.length - 1)}" stop-color="${color}" />`)
+      .join('');
     return `<svg class="sticker-art is-rare" viewBox="-8 -8 216 216" aria-hidden="true" focusable="false">
         <defs>
-          <linearGradient id="${shineId}" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#ffd6e6" /><stop offset="0.25" stop-color="#fff0b8" />
-            <stop offset="0.5" stop-color="#c9f5dc" /><stop offset="0.75" stop-color="#c7e4ff" />
-            <stop offset="1" stop-color="#e3d2ff" />
-          </linearGradient>
+          <linearGradient id="${shineId}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient>
         </defs>
-        <circle cx="100" cy="100" r="100" fill="url(#${shineId})" stroke="#e8b93f" stroke-width="4" />
+        <circle cx="100" cy="100" r="100" fill="url(#${shineId})" stroke="${sticker.edge || '#e8b93f'}" stroke-width="4" />
         <path d="M34 150 L150 34 L176 60 L60 176 Z" fill="#fff" opacity="0.35" />
         ${buddy}
         <svg x="4" y="4" width="192" height="192" viewBox="0 0 200 200">${sticker.prop}</svg>
@@ -1205,7 +1237,7 @@ const PlannerStickers = (() => {
     if (semesterId) {
       return { id, name: 'Visiting buddy', width: VISITOR_WIDTH, furniture: true, visitor: true, semesterId };
     }
-    return [...STICKERS, ...RARE_STICKERS, ...FURNITURE, TROPHY_SHELF].find((sticker) => sticker.id === id) || null;
+    return [...BOOK_STICKERS, ...FURNITURE, TROPHY_SHELF].find((sticker) => sticker.id === id) || null;
   }
 
   function foundStickers(state) {
@@ -1285,6 +1317,54 @@ const PlannerStickers = (() => {
       giveSticker(state, semesterId, weekStart);
     }
     return foundStickers(state).length - before;
+  }
+
+  // ---------- The Finals sticker ----------
+  // The semester's last 10 assignment due dates (or all of them, if there are fewer) are its
+  // finals stretch. Check every one off on time and the Finals sticker goes in the book, kept for
+  // good. Each semester can earn it; the book holds one.
+  const FINALS_STRETCH_SIZE = 10;
+  // The stretch shows from two weeks before the last day of classes (or the semester's end).
+  const FINALS_SHOW_DAYS = 14;
+
+  // The finals stretch for a semester, or null outside its showing window or with nothing due.
+  // status: 'earned' (sticker given), 'ready' (all on time, not given yet), 'missed' (one was
+  // late or went past due unchecked), or 'going'.
+  function finalsStretch(state, semesterId, todayKey, nowTime) {
+    const semester = state.semesters.find((candidate) => candidate.id === semesterId);
+    if (!semester) {
+      return null;
+    }
+    const showFrom = PlannerModel.addDays(semester.lastClassDate || semester.endDate, -FINALS_SHOW_DAYS);
+    if (todayKey < showFrom || todayKey > semester.endDate) {
+      return null;
+    }
+    const view = PlannerBuddy.forSemester(state, semesterId);
+    const items = PlannerModel.buildDueList(view).slice(-FINALS_STRETCH_SIZE);
+    if (items.length === 0) {
+      return null;
+    }
+    const wasLate = (item) => view.buddy !== null && PlannerBuddy.wasDoneLate(view.buddy, item);
+    const pastDue = (item) => item.date < todayKey || (item.date === todayKey && item.time < nowTime);
+    const onTime = items.filter((item) => item.done && !wasLate(item)).length;
+    const missed = items.some((item) => (item.done ? wasLate(item) : pastDue(item)));
+    const earned = (state.finalsStickerSemesters || []).includes(semesterId);
+    const status = earned ? 'earned' : onTime === items.length ? 'ready' : missed ? 'missed' : 'going';
+    return { total: items.length, onTime, status, lastDate: items[items.length - 1].date };
+  }
+
+  // Gives the Finals sticker if the semester's stretch is all on time. Returns true when it was
+  // just earned (for the celebration), false otherwise.
+  function giveFinalsSticker(state, semesterId, todayKey, nowTime) {
+    const stretch = finalsStretch(state, semesterId, todayKey, nowTime);
+    if (!stretch || stretch.status !== 'ready') {
+      return false;
+    }
+    state.finalsStickerSemesters = [...(state.finalsStickerSemesters || []), semesterId];
+    if (!foundStickers(state).some((entry) => entry.id === FINALS_STICKER_ID)) {
+      state.stickerBook = { ...state.stickerBook, found: [...foundStickers(state), { id: FINALS_STICKER_ID, semesterId }] };
+    }
+    return true;
   }
 
   // ---------- The sticker page ----------
@@ -1433,6 +1513,12 @@ const PlannerStickers = (() => {
   return {
     STICKERS,
     RARE_STICKERS,
+    SPECIAL_STICKERS,
+    BOOK_STICKERS,
+    FINALS_STICKER_ID,
+    FINALS_STRETCH_SIZE,
+    finalsStretch,
+    giveFinalsSticker,
     FURNITURE,
     TROPHY_SHELF,
     WINDOW_TIMES,

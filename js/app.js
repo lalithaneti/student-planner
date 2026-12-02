@@ -127,6 +127,7 @@
     recapDialog: document.getElementById('recap-dialog'),
     funDayDialog: document.getElementById('fun-day-dialog'),
     journalDialog: document.getElementById('journal-dialog'),
+    finalsDialog: document.getElementById('finals-dialog'),
     quotesDialog: document.getElementById('quotes-dialog'),
     countdownDialog: document.getElementById('countdown-dialog'),
     countdownForm: document.getElementById('countdown-form'),
@@ -384,6 +385,7 @@
   // ---------- Drawing the screen ----------
 
   function render() {
+    awardFinalsSticker();
     renderSemester();
     renderClasses();
     renderBreaks();
@@ -1834,6 +1836,7 @@
       </div>
       </div>
       ${currentBuddy() ? '<div class="shop-row"><button type="button" class="secondary-button" data-action="open-shop">🛒 Gem shop</button></div>' : ''}
+      ${renderFinalsStretch()}
       ${renderNextUp(stones, buddyStone, chest)}
       ${renderPathList(stones)}
       ${
@@ -3128,6 +3131,7 @@
     elements.home.innerHTML = `
       ${renderGreeting(now, nowTime)}
       ${renderHeadsUp()}
+      ${renderFinalsStretch()}
       ${renderRecapReady()}
       ${renderGettingStarted()}
       ${renderHomeEditBar()}
@@ -5106,6 +5110,60 @@
     elements.journalDialog.showModal();
   }
 
+  // ---------- The Finals sticker ----------
+  // In the last stretch of the semester, Home and Buddy's Path show how many of the semester's last
+  // 10 assignments are checked off on time. All of them earns the Finals sticker.
+
+  // ?finals-sticker in the address opens the celebration as a preview, without earning anything.
+  const FINALS_STICKER_PREVIEW = new URLSearchParams(location.search).has('finals-sticker');
+
+  function renderFinalsStretch() {
+    const stretch = PlannerStickers.finalsStretch(state, state.currentSemesterId, todayKey(), currentTime());
+    if (!stretch) {
+      return '';
+    }
+    const { total, onTime, status, lastDate } = stretch;
+    const pips = Array.from({ length: total }, (_, index) => `<span class="finals-pip${index < onTime ? ' is-done' : ''}"></span>`).join('');
+    const lines = {
+      going: `<strong>Finals sticker:</strong> ${onTime} of your last ${total} assignments done on time. Last one due ${model.formatDate(lastDate)}.`,
+      missed: `<strong>Finals sticker:</strong> one of your last ${total} was late, so this one waits for next semester. Still, ${onTime} of ${total} on time!`,
+      earned: '<strong>Finals sticker earned!</strong> It’s in your sticker book.',
+      ready: '<strong>Finals sticker earned!</strong> It’s in your sticker book.',
+    };
+    return `<section class="home-box finals-stretch is-${status}" aria-label="Finals sticker">
+        <span class="finals-stretch-icon" aria-hidden="true">🎓</span>
+        <span class="finals-stretch-text">
+          <span>${lines[status]}</span>
+          ${status === 'going' ? `<span class="finals-pips" aria-hidden="true">${pips}</span>` : ''}
+        </span>
+      </section>`;
+  }
+
+  // Called on every render: the check-off that finishes the stretch gives the sticker and celebrates.
+  function awardFinalsSticker() {
+    if (!PlannerStickers.giveFinalsSticker(state, state.currentSemesterId, todayKey(), currentTime())) {
+      return;
+    }
+    PlannerStorage.save(state);
+    openFinalsCelebration();
+  }
+
+  function openFinalsCelebration() {
+    const sticker = PlannerStickers.findSticker(PlannerStickers.FINALS_STICKER_ID);
+    // Its own gradient id: the sticker book's copy (with the same id) is hidden on other tabs, and
+    // a gradient inside something hidden draws nothing.
+    const art = PlannerStickers.drawSticker(sticker).replaceAll('sticker-shine-', 'celebration-shine-');
+    elements.finalsDialog.innerHTML = `
+      <div class="finals-celebration">
+        ${art}
+        <h2 id="finals-heading">Finals sticker earned! 🎉</h2>
+        <p>You checked off the semester’s last ${PlannerStickers.FINALS_STRETCH_SIZE} assignments on time. It’s in your sticker book, ready for your buddy’s room.</p>
+        ${FINALS_STICKER_PREVIEW ? '<p class="hint">This is a preview. Nothing was added.</p>' : ''}
+      </div>
+      <div class="button-row"><button type="button" class="primary-button" data-action="close-finals">Yay!</button></div>`;
+    elements.finalsDialog.showModal();
+  }
+
   // ---------- Semester recap ----------
   // Slides that look back on a semester, one stat each, ending on a summary card. Home offers
   // it from the last day of classes until it's been opened; the semester list has it anytime.
@@ -5621,20 +5679,26 @@
   // Every sticker in a fixed order: found ones in color, the rest as gray shapes to find.
   function renderStickerBook() {
     const found = new Set(PlannerStickers.foundStickers(state).map((entry) => entry.id));
-    const all = [...PlannerStickers.STICKERS, ...PlannerStickers.RARE_STICKERS];
+    const all = PlannerStickers.BOOK_STICKERS;
     const items = all
       .map((sticker) => {
         const label = found.has(sticker.id) ? sticker.name : '?';
+        // A missing special sticker says how to earn it, since no chest holds it.
+        const kindLabel = sticker.special
+          ? `<span class="sticker-rare-label">🎓 Special</span>${found.has(sticker.id) ? '' : `<span class="sticker-earned-by">${sticker.earnedBy}</span>`}`
+          : sticker.rare
+            ? '<span class="sticker-rare-label">✨ Rare</span>'
+            : '';
         return `<li class="sticker-item${found.has(sticker.id) ? '' : ' is-missing'}" aria-label="${found.has(sticker.id) ? sticker.name : 'Not found yet'}">
           ${PlannerStickers.drawSticker(sticker)}
           <strong>${label}</strong>
-          ${sticker.rare ? '<span class="sticker-rare-label">✨ Rare</span>' : ''}
+          ${kindLabel}
         </li>`;
       })
       .join('');
     return `<section class="home-box">
         <h3 class="due-heading">Sticker book</h3>
-        <p class="buddy-muted"><strong>${found.size} of ${all.length}</strong> found. Each week’s chest on Buddy’s Path holds a new one.</p>
+        <p class="buddy-muted"><strong>${found.size} of ${all.length}</strong> found. Each week’s chest on Buddy’s Path holds a new one; special ones are earned.</p>
         <ul class="sticker-grid">${items}</ul>
       </section>`;
   }
@@ -5658,7 +5722,7 @@
   // first), then the trophy shelf.
   function roomItemsInOrder() {
     const foundIds = new Set(PlannerStickers.foundStickers(state).map((entry) => entry.id));
-    const stickers = [...PlannerStickers.STICKERS, ...PlannerStickers.RARE_STICKERS].filter((sticker) => foundIds.has(sticker.id));
+    const stickers = PlannerStickers.BOOK_STICKERS.filter((sticker) => foundIds.has(sticker.id));
     const visitors = state.semesters
       .filter((semester) => semester.id !== state.currentSemesterId && (state.buddies || {})[semester.id])
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
@@ -6784,6 +6848,8 @@
       openJournal();
     } else if (action === 'close-journal') {
       elements.journalDialog.close();
+    } else if (action === 'close-finals') {
+      elements.finalsDialog.close();
     } else if (action === 'open-fun-days') {
       openFunDays();
     } else if (action === 'delete-fun-day') {
@@ -7166,6 +7232,9 @@
 
   renderThemeOptions();
   render();
+  if (FINALS_STICKER_PREVIEW) {
+    openFinalsCelebration();
+  }
   openChallengeFromLink();
   loadWeather();
   setInterval(loadWeather, WEATHER_REFRESH_MS);
