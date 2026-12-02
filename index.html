@@ -641,6 +641,22 @@
       </form>
     </dialog>
 
+    <dialog id="note-dialog" class="note-dialog" aria-labelledby="note-heading">
+      <form id="note-form">
+        <h2 id="note-heading">Note</h2>
+        <p class="hint" id="note-for"></p>
+        <label class="field">
+          <span>Note <small>(shows under the title)</small></span>
+          <textarea name="note" id="note-input" rows="3" maxlength="200" placeholder="e.g. problems 1–12 only"></textarea>
+        </label>
+        <div class="button-row">
+          <button type="submit" class="primary-button">Save note</button>
+          <button type="button" class="secondary-button" id="note-remove">Remove note</button>
+          <button type="button" class="text-button" id="note-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <details class="sticky-note" id="sticky-note">
       <summary class="sticky-note-tab"><span aria-hidden="true">📝</span> Reminders</summary>
       <div class="sticky-note-paper">

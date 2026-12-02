@@ -1721,6 +1721,35 @@ button:focus-visible {
   overflow-wrap: break-word;
 }
 
+/* A quick note under an assignment's title ("problems 1–12 only"). */
+.due-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  overflow-wrap: break-word;
+  white-space: pre-line;
+}
+
+.is-done .due-note {
+  opacity: 0.7;
+}
+
+.note-dialog {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.note-dialog h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+}
+
+.note-dialog textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
 .due-title a {
   text-decoration-color: var(--class-color);
   text-underline-offset: 3px;

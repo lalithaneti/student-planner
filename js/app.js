@@ -128,6 +128,13 @@
     funDayDialog: document.getElementById('fun-day-dialog'),
     journalDialog: document.getElementById('journal-dialog'),
     finalsDialog: document.getElementById('finals-dialog'),
+    noteDialog: document.getElementById('note-dialog'),
+    noteForm: document.getElementById('note-form'),
+    noteHeading: document.getElementById('note-heading'),
+    noteFor: document.getElementById('note-for'),
+    noteInput: document.getElementById('note-input'),
+    noteRemove: document.getElementById('note-remove'),
+    noteCancel: document.getElementById('note-cancel'),
     quotesDialog: document.getElementById('quotes-dialog'),
     countdownDialog: document.getElementById('countdown-dialog'),
     countdownForm: document.getElementById('countdown-form'),
@@ -527,14 +534,21 @@
     return `<span class="due-title">${title}${repeatIcon}</span>`;
   }
 
+  // The item's quick note, under its title, or nothing.
+  function renderNote(item) {
+    return item.note ? `<span class="due-note"><span aria-hidden="true">📝</span> ${escapeHtml(item.note)}</span>` : '';
+  }
+
   // The ⋯ menu with the less common actions.
   function renderMenu(item) {
     const { assignment, date } = item;
     const dataAttributes = `data-id="${assignment.id}" data-date="${date}"`;
     const editItem = `<button type="button" data-action="edit-assignment" ${dataAttributes}>Edit…</button>`;
     const studyItem = `<button type="button" data-action="study-assignment" ${dataAttributes}>Study this…</button>`;
+    const noteItem = `<button type="button" data-action="open-note" ${dataAttributes}>${item.note ? 'Edit note…' : 'Add note…'}</button>`;
     const menuItems =
       editItem +
+      noteItem +
       studyItem +
       (assignment.kind === 'weekly'
         ? `<button type="button" data-action="skip" ${dataAttributes}>Skip this date</button>
@@ -597,6 +611,7 @@
         <div class="due-main">
           <span class="due-top-line">${renderClassTag(item)}<span class="due-time">${when}${status.label}</span></span>
           ${renderTitle(item.assignment)}
+          ${renderNote(item)}
         </div>
         ${renderMenu(item)}
       </li>`;
@@ -986,6 +1001,7 @@
       <li class="due-item week-item${status.className}" style="--class-color: ${itemColor(item)}">
         <span class="week-item-top">${renderClassTag(item)}${renderMenu(item)}</span>
         <span class="week-item-title">${renderCheckbox(item)}${renderTitle(item.assignment)}</span>
+        ${renderNote(item)}
         <span class="due-time">${when}${status.label}</span>
       </li>`;
   }
@@ -1277,6 +1293,7 @@
         <span class="next-up-text">
           <span class="next-up-label">Next up</span>
           ${renderTitle(item.assignment)}
+          ${renderNote(item)}
           <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${statusText}</span>
         </span>
         <button type="button" class="primary-button next-up-done" data-action="next-up-done" data-id="${item.assignment.id}" data-date="${item.date}"
@@ -1302,6 +1319,7 @@
           <span class="path-stone-mini" aria-hidden="true">${index + 1}</span>
           <span class="path-list-text">
             ${renderTitle(item.assignment)}
+            ${renderNote(item)}
             <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${statusText}</span>
           </span>
           ${renderMenu(item)}
@@ -5221,6 +5239,41 @@
       </section>`;
   }
 
+  // ---------- Quick notes ----------
+  // The ⋯ menu's Add note… / Edit note… opens a small box for one date's note.
+
+  let noteTarget = null;
+
+  function openNoteDialog(assignment, date) {
+    noteTarget = { id: assignment.id, date };
+    const existing = model.noteFor(assignment, date);
+    elements.noteHeading.textContent = existing ? 'Edit note' : 'Add note';
+    const repeats = assignment.kind === 'weekly' ? ' (this date only)' : '';
+    elements.noteFor.textContent = `${assignment.title} · ${model.formatDate(date)}${repeats}`;
+    elements.noteInput.value = existing;
+    elements.noteRemove.hidden = !existing;
+    elements.noteDialog.showModal();
+    elements.noteInput.focus();
+  }
+
+  function saveNote(text) {
+    const assignment = noteTarget && findAssignment(noteTarget.id);
+    elements.noteDialog.close();
+    if (!assignment) {
+      return;
+    }
+    const { date } = noteTarget;
+    const message = text.trim() ? `Note saved on “${assignment.title}”.` : `Note removed from “${assignment.title}”.`;
+    applyChange(message, () => model.setNote(assignment, date, text));
+  }
+
+  elements.noteForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveNote(elements.noteInput.value);
+  });
+  elements.noteRemove.addEventListener('click', () => saveNote(''));
+  elements.noteCancel.addEventListener('click', () => elements.noteDialog.close());
+
   // ---------- Weekly review ----------
   // A Home card on Sunday and Monday: last week's check-offs, the week ahead's busiest day (with
   // a bar for each day), and its exams. Hide keeps it away until next Sunday.
@@ -6739,6 +6792,8 @@
           state.workSessions = (state.workSessions || []).filter((session) => session.classId !== id);
         });
       }
+    } else if (action === 'open-note') {
+      openNoteDialog(assignment, date);
     } else if (action === 'edit-assignment') {
       let scope = 'all';
       if (assignment.kind === 'weekly') {

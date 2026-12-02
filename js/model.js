@@ -332,6 +332,7 @@ const PlannerModel = (() => {
           date,
           time: assignment.dueTime,
           done: isOccurrenceDone(assignment, date),
+          note: noteFor(assignment, date),
         });
       }
     }
@@ -423,8 +424,37 @@ const PlannerModel = (() => {
 
   // Pulls one date out of a repeating assignment into its own one-time assignment,
   // keeping whether it was done. This is how "edit only this date" works.
+  // ---------- Quick notes ----------
+  // A short note for one date of an assignment ("problems 1–12 only"), shown under its title.
+  // Notes are kept by date in assignment.notes, so a repeating assignment's dates each have
+  // their own. A one-time assignment's note is kept under "once", so it survives a new due date.
+
+  const NOTE_MAX_LENGTH = 200;
+
+  function noteKey(assignment, date) {
+    return assignment.kind === 'once' ? 'once' : date;
+  }
+
+  function noteFor(assignment, date) {
+    return (assignment.notes || {})[noteKey(assignment, date)] || '';
+  }
+
+  // Saves the note (trimmed and shortened), or removes it when it's blank.
+  function setNote(assignment, date, text) {
+    const note = String(text).trim().slice(0, NOTE_MAX_LENGTH);
+    const notes = { ...(assignment.notes || {}) };
+    if (note) {
+      notes[noteKey(assignment, date)] = note;
+    } else {
+      delete notes[noteKey(assignment, date)];
+    }
+    assignment.notes = notes;
+  }
+
   function detachOccurrence(series, date, newAssignmentId) {
     const wasDone = series.doneDates.includes(date);
+    const note = noteFor(series, date);
+    setNote(series, date, '');
     series.skippedDates.push(date);
     series.doneDates = series.doneDates.filter((doneDate) => doneDate !== date);
     return {
@@ -438,6 +468,7 @@ const PlannerModel = (() => {
       dueTime: series.dueTime,
       lateAllowed: allowsLateWork(series),
       done: wasDone,
+      notes: note ? { once: note } : {},
     };
   }
 
@@ -1409,6 +1440,9 @@ const PlannerModel = (() => {
     addDays,
     daysBetween,
     isValidDateKey,
+    NOTE_MAX_LENGTH,
+    noteFor,
+    setNote,
     isValidLink,
     defaultSemester,
     occurrenceDates,
