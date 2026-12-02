@@ -1299,7 +1299,7 @@
           ${renderCheckbox(item)}
           <span class="path-stone-mini" aria-hidden="true">${index + 1}</span>
           <span class="path-list-text">
-            <strong>${escapeHtml(item.assignment.title)}</strong>
+            ${renderTitle(item.assignment)}
             <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${statusText}</span>
           </span>
           ${renderMenu(item)}
