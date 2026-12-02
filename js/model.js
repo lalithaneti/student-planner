@@ -816,6 +816,47 @@ const PlannerModel = (() => {
     return errors;
   }
 
+  // ---------- Exam study plans ----------
+  // A study plan adds "Study for Midterm 2" checklist items on days before an exam, each with a
+  // time estimate. They're ordinary one-time assignments, marked with studyFor (the exam's id)
+  // so a second plan for the same exam doesn't add a day twice.
+
+  const STUDY_PLAN_DAYS = 4;
+  const STUDY_PLAN_MAX_DAYS = 7;
+  const STUDY_PLAN_MINUTES = 45;
+
+  // The days before the exam that could get a session, earliest first, leaving out days already
+  // past. planned marks days that already have a session for this exam.
+  function studyPlanDays(state, exam, daysBefore, todayKey) {
+    const planned = new Set(state.assignments.filter((assignment) => assignment.studyFor === exam.id).map((assignment) => assignment.dueDate));
+    const days = [];
+    for (let back = daysBefore; back >= 1; back -= 1) {
+      const date = addDays(exam.date, -back);
+      if (date >= todayKey) {
+        days.push({ date, planned: planned.has(date) });
+      }
+    }
+    return days;
+  }
+
+  function makeStudySessions(exam, dates, minutes, newId) {
+    return [...dates].sort().map((date) => ({
+      id: newId(),
+      semesterId: exam.semesterId,
+      classId: exam.classId,
+      title: `Study for ${exam.title}`,
+      link: '',
+      kind: 'once',
+      dueDate: date,
+      dueTime: '23:59',
+      lateAllowed: true,
+      done: false,
+      notes: {},
+      minutes,
+      studyFor: exam.id,
+    }));
+  }
+
   // ---------- Work sessions ----------
 
   // Time set aside to work on a class outside of class. Each is one date, or with repeats on,
@@ -1491,6 +1532,11 @@ const PlannerModel = (() => {
     daysBetween,
     isValidDateKey,
     NOTE_MAX_LENGTH,
+    STUDY_PLAN_DAYS,
+    STUDY_PLAN_MAX_DAYS,
+    STUDY_PLAN_MINUTES,
+    studyPlanDays,
+    makeStudySessions,
     MAX_ESTIMATE_MINUTES,
     isValidEstimate,
     estimateFor,

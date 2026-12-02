@@ -129,6 +129,15 @@
     journalDialog: document.getElementById('journal-dialog'),
     finalsDialog: document.getElementById('finals-dialog'),
     noteDialog: document.getElementById('note-dialog'),
+    studyPlanDialog: document.getElementById('study-plan-dialog'),
+    studyPlanForm: document.getElementById('study-plan-form'),
+    studyPlanFor: document.getElementById('study-plan-for'),
+    studyPlanDaysBefore: document.getElementById('study-plan-days-before'),
+    studyPlanMinutes: document.getElementById('study-plan-minutes'),
+    studyPlanDays: document.getElementById('study-plan-days'),
+    studyPlanErrors: document.getElementById('study-plan-errors'),
+    studyPlanSubmit: document.getElementById('study-plan-submit'),
+    studyPlanCancel: document.getElementById('study-plan-cancel'),
     estimateDialog: document.getElementById('estimate-dialog'),
     estimateForm: document.getElementById('estimate-form'),
     estimateFor: document.getElementById('estimate-for'),
@@ -909,7 +918,8 @@
         : `<ul class="class-exams">${overview.exams
             .map(
               ({ exam, daysUntil }) => `<li><strong>${exam.isFinal ? 'FINAL · ' : ''}${escapeHtml(exam.title)}</strong>
-                <span class="buddy-muted">${model.formatDate(exam.date)}, ${model.formatTimeRange(exam.startTime, exam.endTime)}${exam.location ? ` · ${escapeHtml(exam.location)}` : ''} · ${daysAwayText(daysUntil)}</span></li>`,
+                <span class="buddy-muted">${model.formatDate(exam.date)}, ${model.formatTimeRange(exam.startTime, exam.endTime)}${exam.location ? ` · ${escapeHtml(exam.location)}` : ''} · ${daysAwayText(daysUntil)}</span>
+                ${renderStudyPlanButton(exam)}</li>`,
             )
             .join('')}</ul>`;
     const work =
@@ -2542,6 +2552,7 @@
         </summary>
         <div class="row-menu-items">
           ${changeTimeButton(kind, exam.id)}
+          ${kind === 'exam' ? `<button type="button" data-action="open-study-plan" data-id="${exam.id}">Make a study plan…</button>` : ''}
           <button type="button" data-action="edit-${kind}" data-id="${exam.id}">Edit ${kind}…</button>
           <button type="button" class="danger" data-action="delete-${kind}" data-id="${exam.id}">Delete ${kind}</button>
         </div>
@@ -2788,7 +2799,7 @@
           <li style="--class-color: ${plannerClass.color}">
             <span class="swatch" aria-hidden="true"></span>
             <span><strong>${escapeHtml(plannerClass.name)}</strong> ${escapeHtml(exam.title)} · ${model.formatDate(exam.date)}, ${model.formatTime(exam.startTime)}
-            · <span class="days-away">${daysAwayText(daysUntil)}</span></span>
+            · <span class="days-away">${daysAwayText(daysUntil)}</span> ${renderStudyPlanButton(exam)}</span>
           </li>`,
       )
       .join('');
@@ -5311,6 +5322,88 @@
   elements.noteRemove.addEventListener('click', () => saveNote(''));
   elements.noteCancel.addEventListener('click', () => elements.noteDialog.close());
 
+  // ---------- Exam study plans ----------
+  // "Make a study plan…" on an exam suggests a study session on each of the days before it
+  // (4 by default, 45 minutes each). Untick any, then add them as checklist items.
+
+  let studyPlanExamId = null;
+
+  function studyPlanExam() {
+    return (state.exams || []).find((exam) => exam.id === studyPlanExamId);
+  }
+
+  // "📚 Study plan" (or "📚 3 study sessions" once there are some) beside an exam.
+  function renderStudyPlanButton(exam) {
+    const sessions = state.assignments.filter((assignment) => assignment.studyFor === exam.id).length;
+    const label = sessions > 0 ? `📚 ${sessions} study session${sessions === 1 ? '' : 's'}` : '📚 Study plan';
+    return `<button type="button" class="text-button study-plan-button" data-action="open-study-plan" data-id="${exam.id}">${label}</button>`;
+  }
+
+  function openStudyPlan(examId) {
+    studyPlanExamId = examId;
+    const exam = studyPlanExam();
+    if (!exam) {
+      return;
+    }
+    const plannerClass = state.classes.find((candidate) => candidate.id === exam.classId);
+    elements.studyPlanFor.textContent = `${plannerClass ? `${plannerClass.name} ` : ''}${exam.title} · ${model.formatDate(exam.date)}, ${model.formatTime(exam.startTime)}`;
+    elements.studyPlanDaysBefore.innerHTML = Array.from({ length: model.STUDY_PLAN_MAX_DAYS }, (_, index) => {
+      const days = index + 1;
+      return `<option value="${days}"${days === model.STUDY_PLAN_DAYS ? ' selected' : ''}>${days === 1 ? 'The day before' : `${days} days before`}</option>`;
+    }).join('');
+    elements.studyPlanMinutes.value = model.STUDY_PLAN_MINUTES;
+    showErrors(elements.studyPlanErrors, []);
+    renderStudyPlanDays();
+    elements.studyPlanDialog.showModal();
+  }
+
+  // The suggested days as checkboxes, all ticked; days that already have a session say so.
+  function renderStudyPlanDays() {
+    const days = model.studyPlanDays(state, studyPlanExam(), Number(elements.studyPlanDaysBefore.value), todayKey());
+    elements.studyPlanDays.innerHTML =
+      days.length === 0
+        ? '<li class="empty">No days left before this exam.</li>'
+        : days
+            .map(
+              ({ date, planned }) => `<li><label class="checkbox-field">
+                <input type="checkbox" value="${date}" ${planned ? 'checked disabled' : 'checked'} />
+                <span>${model.formatDate(date)}${planned ? ' <small>· already planned</small>' : ''}</span>
+              </label></li>`,
+            )
+            .join('');
+    updateStudyPlanSubmit();
+  }
+
+  function chosenStudyDays() {
+    return [...elements.studyPlanDays.querySelectorAll('input:checked:not(:disabled)')].map((input) => input.value);
+  }
+
+  function updateStudyPlanSubmit() {
+    const count = chosenStudyDays().length;
+    elements.studyPlanSubmit.textContent = `Add ${count} study session${count === 1 ? '' : 's'}`;
+    elements.studyPlanSubmit.disabled = count === 0;
+  }
+
+  elements.studyPlanDaysBefore.addEventListener('change', renderStudyPlanDays);
+  elements.studyPlanDays.addEventListener('change', updateStudyPlanSubmit);
+  elements.studyPlanCancel.addEventListener('click', () => elements.studyPlanDialog.close());
+  elements.studyPlanForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const exam = studyPlanExam();
+    const minutes = readMinutes(elements.studyPlanMinutes.value);
+    if (!model.isValidEstimate(minutes)) {
+      showErrors(elements.studyPlanErrors, [`Enter the minutes for each session, from 1 to ${model.MAX_ESTIMATE_MINUTES}.`]);
+      return;
+    }
+    const dates = chosenStudyDays();
+    elements.studyPlanDialog.close();
+    if (!exam || dates.length === 0) {
+      return;
+    }
+    const sessions = model.makeStudySessions(exam, dates, minutes, () => newId('assignment'));
+    applyChange(`Added ${sessions.length} study session${sessions.length === 1 ? '' : 's'} for ${exam.title}.`, () => state.assignments.push(...sessions));
+  });
+
   // ---------- Time estimates ----------
   // The ⋯ menu's Time estimate… sets one date's estimate. The assignment form sets the usual one.
 
@@ -6888,6 +6981,8 @@
           state.workSessions = (state.workSessions || []).filter((session) => session.classId !== id);
         });
       }
+    } else if (action === 'open-study-plan') {
+      openStudyPlan(id);
     } else if (action === 'open-estimate') {
       openEstimateDialog(assignment, date);
     } else if (action === 'open-note') {

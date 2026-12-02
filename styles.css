@@ -1745,6 +1745,23 @@ button:focus-visible {
   color: var(--text);
 }
 
+/* The exam study plan box and its "📚 Study plan" buttons beside exams. */
+.study-plan-button {
+  font-size: 0.85rem;
+}
+
+.study-plan-days {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-plan-days small {
+  color: var(--text-muted);
+}
+
 /* A quick note under an assignment's title ("problems 1–12 only"). */
 .due-note {
   display: block;

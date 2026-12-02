@@ -680,6 +680,32 @@
       </form>
     </dialog>
 
+    <dialog id="study-plan-dialog" class="note-dialog study-plan-dialog" aria-labelledby="study-plan-heading">
+      <form id="study-plan-form" novalidate>
+        <h2 id="study-plan-heading">Study plan</h2>
+        <p class="hint" id="study-plan-for"></p>
+        <div class="field-row">
+          <label class="field">
+            <span>Start</span>
+            <select name="daysBefore" id="study-plan-days-before"></select>
+          </label>
+          <label class="field">
+            <span>Each session <small>(minutes)</small></span>
+            <input name="minutes" id="study-plan-minutes" type="number" min="1" max="720" step="1" inputmode="numeric" />
+          </label>
+        </div>
+        <fieldset class="field">
+          <legend>Study on</legend>
+          <ul class="study-plan-days" id="study-plan-days"></ul>
+        </fieldset>
+        <ul class="form-errors" id="study-plan-errors" role="alert"></ul>
+        <div class="button-row">
+          <button type="submit" class="primary-button" id="study-plan-submit">Add study sessions</button>
+          <button type="button" class="text-button" id="study-plan-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <details class="sticky-note" id="sticky-note">
       <summary class="sticky-note-tab"><span aria-hidden="true">📝</span> Reminders</summary>
       <div class="sticky-note-paper">
