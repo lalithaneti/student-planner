@@ -205,10 +205,16 @@
             </div>
           </div>
 
-          <label class="field">
-            <span>Due time</span>
-            <input name="dueTime" type="time" value="23:59" />
-          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>Due time</span>
+              <input name="dueTime" type="time" value="23:59" />
+            </label>
+            <label class="field">
+              <span>Takes about <small>(minutes, optional)</small></span>
+              <input name="minutes" type="number" min="1" max="720" step="1" inputmode="numeric" placeholder="e.g. 45" />
+            </label>
+          </div>
 
           <label class="checkbox-field">
             <input name="lateAllowed" type="checkbox" checked />
@@ -653,6 +659,23 @@
           <button type="submit" class="primary-button">Save note</button>
           <button type="button" class="secondary-button" id="note-remove">Remove note</button>
           <button type="button" class="text-button" id="note-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="estimate-dialog" class="note-dialog" aria-labelledby="estimate-heading">
+      <form id="estimate-form" novalidate>
+        <h2 id="estimate-heading">Time estimate</h2>
+        <p class="hint" id="estimate-for"></p>
+        <label class="field">
+          <span>Takes about <small>(minutes)</small></span>
+          <input name="minutes" id="estimate-input" type="number" min="1" max="720" step="1" inputmode="numeric" placeholder="e.g. 45" />
+        </label>
+        <ul class="form-errors" id="estimate-errors" role="alert"></ul>
+        <div class="button-row">
+          <button type="submit" class="primary-button">Save estimate</button>
+          <button type="button" class="secondary-button" id="estimate-clear">Clear</button>
+          <button type="button" class="text-button" id="estimate-cancel">Cancel</button>
         </div>
       </form>
     </dialog>

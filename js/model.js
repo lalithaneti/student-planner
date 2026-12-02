@@ -333,6 +333,7 @@ const PlannerModel = (() => {
           time: assignment.dueTime,
           done: isOccurrenceDone(assignment, date),
           note: noteFor(assignment, date),
+          minutes: estimateFor(assignment, date),
         });
       }
     }
@@ -451,10 +452,55 @@ const PlannerModel = (() => {
     assignment.notes = notes;
   }
 
+  // ---------- Time estimates ----------
+  // About how many minutes an assignment takes. assignment.minutes is set in the form (for a
+  // repeating one, every date's usual estimate); a repeating assignment's dates can each have
+  // their own in assignment.dateMinutes, set from the ⋯ menu. null means no estimate.
+
+  const MAX_ESTIMATE_MINUTES = 720;
+
+  function isValidEstimate(minutes) {
+    return Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_ESTIMATE_MINUTES;
+  }
+
+  function estimateFor(assignment, date) {
+    const dateMinutes = assignment.kind === 'weekly' ? (assignment.dateMinutes || {})[date] : undefined;
+    const minutes = dateMinutes !== undefined ? dateMinutes : assignment.minutes;
+    return isValidEstimate(minutes) ? minutes : null;
+  }
+
+  // Sets one date's estimate. For a one-time assignment that's its only estimate; for a
+  // repeating one, null goes back to the usual estimate.
+  function setEstimate(assignment, date, minutes) {
+    const value = isValidEstimate(minutes) ? minutes : null;
+    if (assignment.kind === 'once') {
+      assignment.minutes = value;
+      return;
+    }
+    const dateMinutes = { ...(assignment.dateMinutes || {}) };
+    if (value === null) {
+      delete dateMinutes[date];
+    } else {
+      dateMinutes[date] = value;
+    }
+    assignment.dateMinutes = dateMinutes;
+  }
+
+  // The estimated minutes of items that aren't checked off, and how many of those have no estimate.
+  function workLeft(items) {
+    const unfinished = items.filter((item) => !item.done);
+    return {
+      minutes: unfinished.reduce((sum, item) => sum + (item.minutes || 0), 0),
+      unestimated: unfinished.filter((item) => item.minutes === null).length,
+    };
+  }
+
   function detachOccurrence(series, date, newAssignmentId) {
     const wasDone = series.doneDates.includes(date);
     const note = noteFor(series, date);
+    const minutes = estimateFor(series, date);
     setNote(series, date, '');
+    setEstimate(series, date, null);
     series.skippedDates.push(date);
     series.doneDates = series.doneDates.filter((doneDate) => doneDate !== date);
     return {
@@ -469,6 +515,7 @@ const PlannerModel = (() => {
       lateAllowed: allowsLateWork(series),
       done: wasDone,
       notes: note ? { once: note } : {},
+      minutes,
     };
   }
 
@@ -1402,6 +1449,9 @@ const PlannerModel = (() => {
     if (!isValidTime(assignment.dueTime)) {
       errors.push('Pick a due time.');
     }
+    if (assignment.minutes != null && !isValidEstimate(assignment.minutes)) {
+      errors.push(`The time estimate should be a whole number of minutes, from 1 to ${MAX_ESTIMATE_MINUTES}.`);
+    }
     if (assignment.kind === 'once') {
       if (!isValidDateKey(assignment.dueDate)) {
         errors.push('Pick a due date.');
@@ -1441,6 +1491,11 @@ const PlannerModel = (() => {
     daysBetween,
     isValidDateKey,
     NOTE_MAX_LENGTH,
+    MAX_ESTIMATE_MINUTES,
+    isValidEstimate,
+    estimateFor,
+    setEstimate,
+    workLeft,
     noteFor,
     setNote,
     isValidLink,

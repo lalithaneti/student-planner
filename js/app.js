@@ -129,6 +129,13 @@
     journalDialog: document.getElementById('journal-dialog'),
     finalsDialog: document.getElementById('finals-dialog'),
     noteDialog: document.getElementById('note-dialog'),
+    estimateDialog: document.getElementById('estimate-dialog'),
+    estimateForm: document.getElementById('estimate-form'),
+    estimateFor: document.getElementById('estimate-for'),
+    estimateInput: document.getElementById('estimate-input'),
+    estimateErrors: document.getElementById('estimate-errors'),
+    estimateClear: document.getElementById('estimate-clear'),
+    estimateCancel: document.getElementById('estimate-cancel'),
     noteForm: document.getElementById('note-form'),
     noteHeading: document.getElementById('note-heading'),
     noteFor: document.getElementById('note-for'),
@@ -534,6 +541,11 @@
     return `<span class="due-title">${title}${repeatIcon}</span>`;
   }
 
+  // " · ~45 min" after an item's due time when it has a time estimate.
+  function estimateText(item) {
+    return item.minutes ? ` · <span class="due-estimate">~${durationText(item.minutes)}</span>` : '';
+  }
+
   // The item's quick note, under its title, or nothing.
   function renderNote(item) {
     return item.note ? `<span class="due-note"><span aria-hidden="true">📝</span> ${escapeHtml(item.note)}</span>` : '';
@@ -546,9 +558,11 @@
     const editItem = `<button type="button" data-action="edit-assignment" ${dataAttributes}>Edit…</button>`;
     const studyItem = `<button type="button" data-action="study-assignment" ${dataAttributes}>Study this…</button>`;
     const noteItem = `<button type="button" data-action="open-note" ${dataAttributes}>${item.note ? 'Edit note…' : 'Add note…'}</button>`;
+    const estimateItem = `<button type="button" data-action="open-estimate" ${dataAttributes}>Time estimate…</button>`;
     const menuItems =
       editItem +
       noteItem +
+      estimateItem +
       studyItem +
       (assignment.kind === 'weekly'
         ? `<button type="button" data-action="skip" ${dataAttributes}>Skip this date</button>
@@ -609,7 +623,7 @@
       <li class="due-item${status.className}" style="--class-color: ${itemColor(item)}">
         ${renderCheckbox(item)}
         <div class="due-main">
-          <span class="due-top-line">${renderClassTag(item)}<span class="due-time">${when}${status.label}</span></span>
+          <span class="due-top-line">${renderClassTag(item)}<span class="due-time">${when}${estimateText(item)}${status.label}</span></span>
           ${renderTitle(item.assignment)}
           ${renderNote(item)}
         </div>
@@ -1002,7 +1016,7 @@
         <span class="week-item-top">${renderClassTag(item)}${renderMenu(item)}</span>
         <span class="week-item-title">${renderCheckbox(item)}${renderTitle(item.assignment)}</span>
         ${renderNote(item)}
-        <span class="due-time">${when}${status.label}</span>
+        <span class="due-time">${when}${estimateText(item)}${status.label}</span>
       </li>`;
   }
 
@@ -1011,7 +1025,9 @@
       items.length === 0
         ? '<p class="week-empty">Nothing due</p>'
         : `<ul class="due-items">${items.map((item) => renderWeekItem(item, whenText(item))).join('')}</ul>`;
-    return `<section class="week-column ${className}"><h3 class="week-column-heading">${heading}</h3>${body}</section>`;
+    const { minutes } = model.workLeft(items);
+    const total = minutes > 0 ? ` <span class="day-estimate" title="Estimated time for what isn’t checked off">~${durationText(minutes)}</span>` : '';
+    return `<section class="week-column ${className}"><h3 class="week-column-heading">${heading}${total}</h3>${body}</section>`;
   }
 
   function renderProgress({ done, total }, period = 'this week') {
@@ -1294,7 +1310,7 @@
           <span class="next-up-label">Next up</span>
           ${renderTitle(item.assignment)}
           ${renderNote(item)}
-          <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${statusText}</span>
+          <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${estimateText(item)}${statusText}</span>
         </span>
         <button type="button" class="primary-button next-up-done" data-action="next-up-done" data-id="${item.assignment.id}" data-date="${item.date}"
           aria-label="Done: ${escapeHtml(item.assignment.title)}, ${model.formatDate(item.date)}">Done</button>
@@ -1320,7 +1336,7 @@
           <span class="path-list-text">
             ${renderTitle(item.assignment)}
             ${renderNote(item)}
-            <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${statusText}</span>
+            <span class="buddy-muted">${renderClassTag(item)} · ${model.formatDate(item.date)}, ${model.formatTime(item.time)}${estimateText(item)}${statusText}</span>
           </span>
           ${renderMenu(item)}
         </li>`;
@@ -3251,8 +3267,19 @@
             <button type="button" class="text-button" data-action="open-quick-add">+ Add homework</button>
           </span>
         </div>
+        ${renderWorkLeft(dueToday)}
         ${homework}
       </section>`;
+  }
+
+  // "About 1 hr 15 min of work left · 1 without an estimate", when anything left has an estimate.
+  function renderWorkLeft(items) {
+    const { minutes, unestimated } = model.workLeft(items);
+    if (minutes === 0) {
+      return '';
+    }
+    const others = unestimated > 0 ? ` · ${unestimated} without an estimate` : '';
+    return `<p class="work-left">⏳ About <strong>${durationText(minutes)}</strong> of work left${others}</p>`;
   }
 
   function renderScheduleBox(today, nowTime) {
@@ -3862,6 +3889,11 @@
     elements.weeklyFields.hidden = !isWeekly;
   }
 
+  // A minutes box's value as a number, or null when it's empty.
+  function readMinutes(value) {
+    return value.trim() === '' ? null : Number(value);
+  }
+
   // Reads the form into the fields an assignment of this kind stores.
   function readAssignmentForm(kind) {
     const form = elements.assignmentForm;
@@ -3871,6 +3903,7 @@
       link: form.elements.link.value.trim(),
       dueTime: form.elements.dueTime.value,
       lateAllowed: form.elements.lateAllowed.checked,
+      minutes: readMinutes(form.elements.minutes.value),
     };
     if (kind === 'once') {
       fields.dueDate = form.elements.dueDate.value;
@@ -3886,6 +3919,7 @@
     const form = elements.assignmentForm;
     form.elements.title.value = '';
     form.elements.link.value = '';
+    form.elements.minutes.value = '';
     form.elements.dueDate.value = '';
     form.querySelectorAll('input[name="days"]').forEach((input) => {
       input.checked = false;
@@ -3925,6 +3959,9 @@
     form.elements.classId.value = assignment.classId || '';
     form.elements.link.value = assignment.link;
     form.elements.dueTime.value = assignment.dueTime;
+    // One date shows that date's estimate; all dates show the usual one.
+    const minutes = editsOneDate ? model.estimateFor(assignment, date) : assignment.minutes;
+    form.elements.minutes.value = minutes == null ? '' : minutes;
     form.elements.lateAllowed.checked = model.allowsLateWork(assignment);
     form.elements.kind.value = editsOneDate ? 'once' : 'weekly';
     if (editsOneDate) {
@@ -5274,6 +5311,48 @@
   elements.noteRemove.addEventListener('click', () => saveNote(''));
   elements.noteCancel.addEventListener('click', () => elements.noteDialog.close());
 
+  // ---------- Time estimates ----------
+  // The ⋯ menu's Time estimate… sets one date's estimate. The assignment form sets the usual one.
+
+  let estimateTarget = null;
+
+  function openEstimateDialog(assignment, date) {
+    estimateTarget = { id: assignment.id, date };
+    const current = model.estimateFor(assignment, date);
+    const usual = assignment.kind === 'weekly' && assignment.minutes ? `; usually ${durationText(assignment.minutes)}` : '';
+    const repeats = assignment.kind === 'weekly' ? ` (this date only${usual})` : '';
+    elements.estimateFor.textContent = `${assignment.title} · ${model.formatDate(date)}${repeats}`;
+    elements.estimateInput.value = current == null ? '' : current;
+    // Clear removes this date's own estimate; a repeating one then goes back to its usual one.
+    const ownEstimate = assignment.kind === 'weekly' ? (assignment.dateMinutes || {})[date] : assignment.minutes;
+    elements.estimateClear.hidden = ownEstimate == null;
+    elements.estimateClear.textContent = assignment.kind === 'weekly' && assignment.minutes ? 'Use usual' : 'Clear';
+    showErrors(elements.estimateErrors, []);
+    elements.estimateDialog.showModal();
+    elements.estimateInput.focus();
+  }
+
+  function saveEstimate(minutes) {
+    const assignment = estimateTarget && findAssignment(estimateTarget.id);
+    if (minutes !== null && !model.isValidEstimate(minutes)) {
+      showErrors(elements.estimateErrors, [`Enter a whole number of minutes, from 1 to ${model.MAX_ESTIMATE_MINUTES}.`]);
+      return;
+    }
+    elements.estimateDialog.close();
+    if (!assignment) {
+      return;
+    }
+    const message = minutes === null ? `Time estimate cleared for “${assignment.title}”.` : `“${assignment.title}” takes about ${durationText(minutes)}.`;
+    applyChange(message, () => model.setEstimate(assignment, estimateTarget.date, minutes));
+  }
+
+  elements.estimateForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveEstimate(readMinutes(elements.estimateInput.value));
+  });
+  elements.estimateClear.addEventListener('click', () => saveEstimate(null));
+  elements.estimateCancel.addEventListener('click', () => elements.estimateDialog.close());
+
   // ---------- Weekly review ----------
   // A Home card on Sunday and Monday: last week's check-offs, the week ahead's busiest day (with
   // a bar for each day), and its exams. Hide keeps it away until next Sunday.
@@ -5296,30 +5375,35 @@
     if (!review || hidden) {
       return '';
     }
-    const { past, days, busiest, exams } = review;
+    const { past, days, byTime, busiest, exams } = review;
     let pastLine = 'Nothing was due last week.';
     if (past.total > 0) {
       const late = past.lateKnown && past.late > 0 ? ` · ${past.onTime} on time, ${past.late} late` : past.lateKnown && past.done > 0 ? ' · all on time 🎉' : '';
       pastLine = `<strong>${past.done} of ${past.total}</strong> checked off${late}`;
     }
-    const tallest = Math.max(1, ...days.map((day) => day.count));
+    // With time estimates the bars show estimated time; without them, how many are due.
+    const sizeOf = (day) => (byTime ? day.minutes : day.count);
+    const labelOf = (day) => (byTime ? shortDuration(day.minutes) : day.count);
+    const tallest = Math.max(1, ...days.map(sizeOf));
     const bars = days
       .map((day) => {
         const isBusiest = busiest && busiest.dates.includes(day.date);
         const dayName = model.WEEKDAY_NAMES[model.parseDateKey(day.date).getDay()];
-        return `<li class="review-day${isBusiest ? ' is-busiest' : ''}" title="${model.formatDate(day.date)}: ${day.count} due">
-            <span class="review-count">${day.count}</span>
-            <span class="review-bar" style="--bar: ${day.count / tallest}"></span>
+        const timeTitle = byTime && day.minutes > 0 ? `, about ${durationText(day.minutes)}` : '';
+        return `<li class="review-day${isBusiest ? ' is-busiest' : ''}" title="${model.formatDate(day.date)}: ${day.count} due${timeTitle}">
+            <span class="review-count">${labelOf(day)}</span>
+            <span class="review-bar" style="--bar: ${sizeOf(day) / tallest}"></span>
             <span class="review-day-name">${dayName}</span>
           </li>`;
       })
       .join('');
     let busiestLine = 'Nothing due this week yet.';
+    const amount = busiest && (byTime ? `~${durationText(busiest.count)} of work` : `${busiest.count} due`);
     if (busiest && busiest.dates.length === 1) {
-      busiestLine = `Busiest day: <strong>${model.formatDate(busiest.dates[0])}</strong> · ${busiest.count} due`;
+      busiestLine = `Busiest day: <strong>${model.formatDate(busiest.dates[0])}</strong> · ${amount}`;
     } else if (busiest) {
       const dayNames = busiest.dates.map((date) => model.WEEKDAY_NAMES[model.parseDateKey(date).getDay()]).join(', ');
-      busiestLine = `Busiest days: <strong>${dayNames}</strong> · ${busiest.count} due each`;
+      busiestLine = `Busiest days: <strong>${dayNames}</strong> · ${amount} each`;
     }
     const examLines =
       exams.length === 0
@@ -5387,6 +5471,18 @@
 
   let recapSlides = [];
   let recapIndex = 0;
+
+  // Short labels for the weekly review's bars: "45m", "2h", "2h15".
+  function shortDuration(minutes) {
+    if (minutes === 0) {
+      return '0';
+    }
+    if (minutes < 60) {
+      return `${minutes}m`;
+    }
+    const rest = minutes % 60;
+    return `${Math.floor(minutes / 60)}h${rest === 0 ? '' : String(rest).padStart(2, '0')}`;
+  }
 
   function durationText(minutes) {
     const hours = Math.floor(minutes / 60);
@@ -6792,6 +6888,8 @@
           state.workSessions = (state.workSessions || []).filter((session) => session.classId !== id);
         });
       }
+    } else if (action === 'open-estimate') {
+      openEstimateDialog(assignment, date);
     } else if (action === 'open-note') {
       openNoteDialog(assignment, date);
     } else if (action === 'edit-assignment') {

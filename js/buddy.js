@@ -591,11 +591,16 @@ const PlannerBuddy = (() => {
 
     const days = Array.from({ length: 7 }, (_, offset) => {
       const date = PlannerModel.addDays(aheadStart, offset);
-      return { date, count: dueList.filter((item) => item.date === date).length };
+      const dayItems = dueList.filter((item) => item.date === date);
+      return { date, count: dayItems.length, minutes: dayItems.reduce((sum, item) => sum + (item.minutes || 0), 0) };
     });
-    // Every day that ties for the most, so none of them catches you off guard.
-    const most = Math.max(...days.map((day) => day.count));
-    const busiest = most > 0 ? { count: most, dates: days.filter((day) => day.count === most).map((day) => day.date) } : null;
+    // With any time estimates in the week, the busiest day is the one with the most estimated
+    // time; without them, the one with the most due. Every day in a tie is named.
+    // busiest.count is in minutes when byTime is true.
+    const byTime = days.some((day) => day.minutes > 0);
+    const sizeOf = (day) => (byTime ? day.minutes : day.count);
+    const most = Math.max(...days.map(sizeOf));
+    const busiest = most > 0 ? { count: most, dates: days.filter((day) => sizeOf(day) === most).map((day) => day.date) } : null;
 
     const classesById = new Map(state.classes.map((plannerClass) => [plannerClass.id, plannerClass]));
     const exams = (state.exams || [])
@@ -608,6 +613,7 @@ const PlannerBuddy = (() => {
       aheadStart,
       past: { start: pastStart, total: pastItems.length, done: done.length, onTime: done.length - late, late, lateKnown: view.buddy !== null },
       days,
+      byTime,
       busiest,
       exams,
     };

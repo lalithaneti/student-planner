@@ -1381,6 +1381,8 @@ input[type='text'],
 input[type='url'],
 input[type='date'],
 input[type='time'],
+input[type='number'],
+.note-dialog textarea,
 select {
   width: 100%;
   /* Date boxes have a built-in minimum width that would push past a narrow column. */
@@ -1719,6 +1721,28 @@ button:focus-visible {
 .due-title {
   font-weight: 600;
   overflow-wrap: break-word;
+}
+
+/* Time estimates: "~45 min" on rows, a day's total in the Week view, and Home's work left. */
+.due-estimate {
+  white-space: nowrap;
+}
+
+.day-estimate {
+  font-size: 0.8rem;
+  font-weight: normal;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.work-left {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.work-left strong {
+  color: var(--text);
 }
 
 /* A quick note under an assignment's title ("problems 1–12 only"). */
