@@ -179,6 +179,7 @@
     banner: document.getElementById('banner'),
     dueList: document.getElementById('due-list'),
     viewButtons: document.querySelectorAll('[data-action="set-view"]'),
+    assignmentSearch: document.getElementById('assignment-search'),
     tabButtons: document.querySelectorAll('[data-action="set-tab"]'),
     homePanel: document.getElementById('home-panel'),
     home: document.getElementById('home'),
@@ -597,9 +598,11 @@
 
   function renderDueList() {
     elements.viewButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.view === currentView)));
-    document.body.classList.toggle('week-view', currentView === 'week');
+    document.body.classList.toggle('week-view', currentView === 'week' && !searchQuery.trim());
     const items = model.buildDueList(state);
-    if (currentView === 'game') {
+    if (searchQuery.trim()) {
+      elements.dueList.innerHTML = renderSearchResults();
+    } else if (currentView === 'game') {
       elements.dueList.innerHTML = renderGameView();
       cobbleObserver.disconnect();
       cobbleObserver.observe(elements.dueList.querySelector('.buddy-path-track'));
@@ -5322,6 +5325,46 @@
   elements.noteRemove.addEventListener('click', () => saveNote(''));
   elements.noteCancel.addEventListener('click', () => elements.noteDialog.close());
 
+  // ---------- Search ----------
+  // The Assignments tab's search box swaps the list for what matches, with the same checkboxes
+  // and ⋯ menus as everywhere else. Clearing it (or Esc, or picking a view) brings the list back.
+
+  let searchQuery = '';
+
+  function clearSearch() {
+    searchQuery = '';
+    elements.assignmentSearch.value = '';
+  }
+
+  function renderSearchResults() {
+    const { upcoming, past, exams } = model.searchPlanner(state, searchQuery, todayKey(), currentTime());
+    if (upcoming.length + past.length + exams.length === 0) {
+      return `<p class="empty search-empty">No matches for “${escapeHtml(searchQuery.trim())}”. Try part of a name, a class like “phys”, or a word from a note.</p>`;
+    }
+    const examRows = exams
+      .map(
+        ({ exam, plannerClass }) => `<li style="--class-color: ${plannerClass.color}"><span class="swatch" aria-hidden="true"></span>
+          <span>★ <strong>${escapeHtml(plannerClass.name)}</strong> ${escapeHtml(exam.title)} · ${model.formatDate(exam.date)}, ${model.formatTime(exam.startTime)}
+          ${exam.date >= todayKey() ? renderStudyPlanButton(exam) : ''}</span></li>`,
+      )
+      .join('');
+    return `
+      ${upcoming.length > 0 ? `${renderHeading('Coming up', upcoming.length)}${renderList(upcoming, true)}` : ''}
+      ${exams.length > 0 ? `${renderHeading('Exams', exams.length)}<ul class="heads-up-lines">${examRows}</ul>` : ''}
+      ${past.length > 0 ? `${renderHeading('Past', past.length)}${renderList(past, true)}` : ''}`;
+  }
+
+  elements.assignmentSearch.addEventListener('input', () => {
+    searchQuery = elements.assignmentSearch.value;
+    renderDueList();
+  });
+  elements.assignmentSearch.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      clearSearch();
+      renderDueList();
+    }
+  });
+
   // ---------- Exam study plans ----------
   // "Make a study plan…" on an exam suggests a study session on each of the days before it
   // (4 by default, 45 minutes each). Untick any, then add them as checklist items.
@@ -7092,6 +7135,7 @@
       }
       setDrawerOpen(true, target.dataset.section || 'assignment');
     } else if (action === 'set-view') {
+      clearSearch();
       currentView = target.dataset.view;
       savePreference(VIEW_STORAGE_KEY, currentView);
       renderDueList();

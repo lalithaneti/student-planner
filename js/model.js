@@ -816,6 +816,39 @@ const PlannerModel = (() => {
     return errors;
   }
 
+  // ---------- Search ----------
+  // Finds assignments by name, class name, or note, and exams by name or class name. Every word
+  // typed has to appear somewhere (in any order, ignoring capitals), so "phys lab" finds PHYS 211's
+  // labs. Upcoming work comes first, soonest first; past work after, most recent first.
+
+  function searchWords(query) {
+    return String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  }
+
+  function matchesAll(words, ...texts) {
+    const haystack = texts.filter(Boolean).join(' ').toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  }
+
+  function searchPlanner(state, query, todayKey, nowTime) {
+    const words = searchWords(query);
+    if (words.length === 0) {
+      return { upcoming: [], past: [], exams: [] };
+    }
+    const items = buildDueList(state).filter((item) => matchesAll(words, item.assignment.title, item.plannerClass && item.plannerClass.name, item.note));
+    const isPast = (item) => item.date < todayKey || (item.date === todayKey && item.time < nowTime);
+    const classesById = new Map(state.classes.map((plannerClass) => [plannerClass.id, plannerClass]));
+    const exams = examsOf(state)
+      .map((exam) => ({ exam, plannerClass: classesById.get(exam.classId) }))
+      .filter(({ exam, plannerClass }) => plannerClass && matchesAll(words, exam.title, plannerClass.name))
+      .sort((a, b) => (a.exam.date + a.exam.startTime).localeCompare(b.exam.date + b.exam.startTime));
+    return {
+      upcoming: items.filter((item) => !isPast(item)),
+      past: items.filter(isPast).reverse(),
+      exams,
+    };
+  }
+
   // ---------- Exam study plans ----------
   // A study plan adds "Study for Midterm 2" checklist items on days before an exam, each with a
   // time estimate. They're ordinary one-time assignments, marked with studyFor (the exam's id)
@@ -1532,6 +1565,7 @@ const PlannerModel = (() => {
     daysBetween,
     isValidDateKey,
     NOTE_MAX_LENGTH,
+    searchPlanner,
     STUDY_PLAN_DAYS,
     STUDY_PLAN_MAX_DAYS,
     STUDY_PLAN_MINUTES,
