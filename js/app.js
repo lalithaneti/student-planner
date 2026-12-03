@@ -3910,9 +3910,13 @@
     elements.weeklyFields.hidden = !isWeekly;
   }
 
-  // A minutes box's value as a number, or null when it's empty.
-  function readMinutes(value) {
-    return value.trim() === '' ? null : Number(value);
+  // A minutes box's value as a number, or null when it's empty. Something half-typed like "-" or
+  // "1e" reads as empty to the page, so it comes back as NaN and gets an error instead of clearing.
+  function readMinutes(input) {
+    if (input.validity.badInput) {
+      return NaN;
+    }
+    return input.value.trim() === '' ? null : Number(input.value);
   }
 
   // Reads the form into the fields an assignment of this kind stores.
@@ -3924,7 +3928,7 @@
       link: form.elements.link.value.trim(),
       dueTime: form.elements.dueTime.value,
       lateAllowed: form.elements.lateAllowed.checked,
-      minutes: readMinutes(form.elements.minutes.value),
+      minutes: readMinutes(form.elements.minutes),
     };
     if (kind === 'once') {
       fields.dueDate = form.elements.dueDate.value;
@@ -5392,6 +5396,13 @@
     return block.plannerClass ? block.plannerClass.color : 'var(--text-muted)';
   }
 
+  // With nothing due by tomorrow at all, there's nothing to celebrate finishing.
+  function emptyPlanTrayText() {
+    const tomorrow = model.addDays(todayKey(), 1);
+    const anyDue = model.buildDueList(state).some((item) => item.date >= todayKey() && item.date <= tomorrow);
+    return anyDue ? 'Nothing left to place. Everything due by tomorrow is done or on the calendar 🎉' : 'Nothing is due by tomorrow, so there’s nothing to place.';
+  }
+
   function renderPlanTray() {
     const items = model.workToPlan(state, todayKey(), currentTime());
     const chips = items
@@ -5408,7 +5419,7 @@
     return `
       <section class="plan-tray" aria-label="Work to place on the calendar">
         <p class="plan-tray-hint"><strong>Drag onto the calendar</strong> to save time for it. Blocks last the time estimate.</p>
-        ${items.length > 0 ? `<ul class="plan-chips">${chips}</ul>` : '<p class="empty">Nothing left to place. Everything due by tomorrow is done or on the calendar 🎉</p>'}
+        ${items.length > 0 ? `<ul class="plan-chips">${chips}</ul>` : `<p class="empty">${emptyPlanTrayText()}</p>`}
       </section>`;
   }
 
@@ -5629,7 +5640,7 @@
   elements.studyPlanForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const exam = studyPlanExam();
-    const minutes = readMinutes(elements.studyPlanMinutes.value);
+    const minutes = readMinutes(elements.studyPlanMinutes);
     if (!model.isValidEstimate(minutes)) {
       showErrors(elements.studyPlanErrors, [`Enter the minutes for each session, from 1 to ${model.MAX_ESTIMATE_MINUTES}.`]);
       return;
@@ -5680,7 +5691,7 @@
 
   elements.estimateForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    saveEstimate(readMinutes(elements.estimateInput.value));
+    saveEstimate(readMinutes(elements.estimateInput));
   });
   elements.estimateClear.addEventListener('click', () => saveEstimate(null));
   elements.estimateCancel.addEventListener('click', () => elements.estimateDialog.close());
@@ -5762,7 +5773,7 @@
           <div>
             <h4 class="review-subheading">This week <span class="count">${model.formatMonthDay(days[0].date)}–${model.formatMonthDay(days[6].date)}</span></h4>
             <p>${busiestLine}</p>
-            <ol class="review-days" aria-hidden="true">${bars}</ol>
+            ${busiest ? `<ol class="review-days" aria-hidden="true">${bars}</ol>` : ''}
           </div>
           <div>
             <h4 class="review-subheading">Exams this week</h4>

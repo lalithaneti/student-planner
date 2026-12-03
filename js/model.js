@@ -564,8 +564,19 @@ const PlannerModel = (() => {
     return (state.plannedWork || []).filter((plan) => plan.semesterId === state.currentSemesterId);
   }
 
+  // The due date a plan is working toward now, or null when that date is gone. A one-time
+  // assignment's plan follows its due date if it changes; a repeating one's date may have been
+  // skipped (or split off to be edited on its own) since it was placed.
+  function plannedDueDate(assignment, plan) {
+    if (assignment.kind === 'once') {
+      return assignment.dueDate;
+    }
+    return occurrenceDates(assignment).includes(plan.dueDate) ? plan.dueDate : null;
+  }
+
   function isPlanned(state, assignmentId, dueDate) {
-    return plannedWorkOf(state).some((plan) => plan.assignmentId === assignmentId && plan.dueDate === dueDate);
+    const assignment = state.assignments.find((candidate) => candidate.id === assignmentId);
+    return Boolean(assignment) && plannedWorkOf(state).some((plan) => plan.assignmentId === assignmentId && plannedDueDate(assignment, plan) === dueDate);
   }
 
   // What's left to place: work not checked off or missed, due by tomorrow, and not on the Calendar yet.
@@ -597,18 +608,19 @@ const PlannerModel = (() => {
       .filter((plan) => plan.date === date)
       .map((plan) => {
         const assignment = state.assignments.find((candidate) => candidate.id === plan.assignmentId);
-        if (!assignment) {
+        const dueDate = assignment && plannedDueDate(assignment, plan);
+        if (!dueDate) {
           return null;
         }
         return {
           kind: 'plan',
-          plan,
+          plan: { ...plan, dueDate },
           assignment,
           plannerClass: classesById.get(assignment.classId) || null,
           date,
           startTime: plan.startTime,
           endTime: plan.endTime,
-          done: isOccurrenceDone(assignment, plan.dueDate),
+          done: isOccurrenceDone(assignment, dueDate),
           cancelled: false,
         };
       })
@@ -1542,8 +1554,6 @@ const PlannerModel = (() => {
     return [...days].sort((a, b) => mondayFirst(a) - mondayFirst(b)).map((day) => WEEKDAY_NAMES[day]).join('/');
   }
 
-  // Returns a list of problems with a new assignment; empty means it is valid.
-  // Quick add's day buttons: Today, Tomorrow, then the next five days by weekday name.
   // ---------- Quick add by typing ----------
   // Reads "calc hw fri 11am" into a title ("calc hw"), a class, a due date, and a time. Day and
   // time words are taken out of the title; class words stay in it. A class is found by its name
@@ -1554,6 +1564,11 @@ const PlannerModel = (() => {
   const MONTH_WORDS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   // Words that go with a day or time ("due fri at 5pm") and leave the title along with it.
   const LINK_WORDS = new Set(['due', 'at', 'by', 'on', 'next']);
+  // Everyday words that never pick a class, so "read the chapter" doesn't find Music Theory
+  // ("the" starts "theory") and "to" doesn't find Intro to Psychology.
+  const COMMON_WORDS = new Set(['a', 'an', 'and', 'the', 'to', 'of', 'in', 'on', 'for', 'at', 'by', 'or', 'with', 'from', 'into', 'my', 'is', 'it', 'up', 'do', 'due', 'all', 'one', 'two', 'per', 'out', 'not', 'are', 'part']);
+  // A typed date this many days past is a late add for this year; further back, it means next year.
+  const RECENT_PAST_DAYS = 30;
 
   // "11am", "11:30 pm" (as two words), "noon", "midnight", or "23:59" → "HH:MM", else null.
   function readTime(word, nextWord) {
@@ -1606,7 +1621,7 @@ const PlannerModel = (() => {
       if (!isValidDateKey(candidate)) {
         return null;
       }
-      return candidate < todayKey ? `${year + 1}-${pad(month)}-${pad(day)}` : candidate;
+      return candidate < addDays(todayKey, -RECENT_PAST_DAYS) ? `${year + 1}-${pad(month)}-${pad(day)}` : candidate;
     };
     const slash = /^(\d{1,2})\/(\d{1,2})$/.exec(word);
     if (slash) {
@@ -1621,7 +1636,8 @@ const PlannerModel = (() => {
     return null;
   }
 
-  function findClassByWords(state, words) {
+  function findClassByWords(state, typedWords) {
+    const words = typedWords.filter((word) => !COMMON_WORDS.has(word));
     const classes = state.classes.filter((plannerClass) => plannerClass.semesterId === state.currentSemesterId);
     const byName = classes.find((plannerClass) => {
       const nameWords = plannerClass.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -1686,6 +1702,7 @@ const PlannerModel = (() => {
     };
   }
 
+  // Quick add's day buttons: Today, Tomorrow, then the next five days by weekday name.
   function quickAddDays(today) {
     return Array.from({ length: 7 }, (_, offset) => {
       const date = addDays(today, offset);
@@ -1714,6 +1731,7 @@ const PlannerModel = (() => {
     ];
   }
 
+  // Returns a list of problems with a new assignment; empty means it is valid.
   // semester, when given, is the one the assignment belongs to: its dates have to fall in it, so a
   // wrong-year typo is caught instead of hiding the assignment until that year. A repeating one may
   // start before the semester (they start on the day they're added), but not after it or past its end.
