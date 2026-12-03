@@ -427,8 +427,9 @@
         <h2 id="quick-add-heading">Add homework</h2>
         <label class="field">
           <span>What’s due?</span>
-          <input name="title" type="text" maxlength="100" placeholder="e.g. Problem set 5" autocomplete="off" />
+          <input name="title" type="text" maxlength="100" placeholder="e.g. calc hw fri 11am" autocomplete="off" aria-describedby="quick-add-read" />
         </label>
+        <p class="hint quick-add-read" id="quick-add-read">Type the class, day, and time too, and they fill in below.</p>
         <label class="field">
           <span>Class</span>
           <select name="classId" id="quick-add-class"></select>

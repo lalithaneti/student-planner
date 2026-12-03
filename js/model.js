@@ -1544,6 +1544,148 @@ const PlannerModel = (() => {
 
   // Returns a list of problems with a new assignment; empty means it is valid.
   // Quick add's day buttons: Today, Tomorrow, then the next five days by weekday name.
+  // ---------- Quick add by typing ----------
+  // Reads "calc hw fri 11am" into a title ("calc hw"), a class, a due date, and a time. Day and
+  // time words are taken out of the title; class words stay in it. A class is found by its name
+  // ("math", "241", "phys") or, failing that, by a word only one class's assignments use (so
+  // "calc" finds the class of "Calc 3 HW").
+
+  const DAY_WORDS = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, weds: 3, wednesday: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
+  const MONTH_WORDS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  // Words that go with a day or time ("due fri at 5pm") and leave the title along with it.
+  const LINK_WORDS = new Set(['due', 'at', 'by', 'on', 'next']);
+
+  // "11am", "11:30 pm" (as two words), "noon", "midnight", or "23:59" → "HH:MM", else null.
+  function readTime(word, nextWord) {
+    if (word === 'noon') {
+      return { time: '12:00', used: 1 };
+    }
+    if (word === 'midnight') {
+      return { time: '23:59', used: 1 };
+    }
+    let match = /^(\d{1,2})(?::(\d{2}))?(am|pm|a|p)$/.exec(word);
+    let used = 1;
+    if (!match && /^\d{1,2}(:\d{2})?$/.test(word) && /^(am|pm|a|p)$/.test(nextWord || '')) {
+      match = /^(\d{1,2})(?::(\d{2}))?$/.exec(word);
+      match[3] = nextWord;
+      used = 2;
+    }
+    if (match) {
+      const hour = Number(match[1]);
+      const minutes = Number(match[2] || 0);
+      if (hour < 1 || hour > 12 || minutes > 59) {
+        return null;
+      }
+      const afternoon = match[3].startsWith('p');
+      return { time: `${pad((hour % 12) + (afternoon ? 12 : 0))}:${pad(minutes)}`, used };
+    }
+    const clock = /^(\d{1,2}):(\d{2})$/.exec(word);
+    if (clock && Number(clock[1]) < 24 && Number(clock[2]) < 60) {
+      return { time: `${pad(Number(clock[1]))}:${clock[2]}`, used: 1 };
+    }
+    return null;
+  }
+
+  // The date for "today", "tomorrow", a weekday (the next one, today included; "next fri" a week
+  // later), "12/4", or "dec 4" (this year, or next year once it's past) → { date, used }, else null.
+  function readDate(words, index, todayKey) {
+    const word = words[index];
+    if (word === 'today' || word === 'tonight') {
+      return { date: todayKey, used: 1 };
+    }
+    if (['tomorrow', 'tmrw', 'tmr', 'tmw'].includes(word)) {
+      return { date: addDays(todayKey, 1), used: 1 };
+    }
+    if (word in DAY_WORDS) {
+      const ahead = (DAY_WORDS[word] - parseDateKey(todayKey).getDay() + 7) % 7;
+      return { date: addDays(todayKey, ahead + (words[index - 1] === 'next' ? 7 : 0)), used: 1 };
+    }
+    const year = Number(todayKey.slice(0, 4));
+    const datedThisYear = (month, day) => {
+      const candidate = `${year}-${pad(month)}-${pad(day)}`;
+      if (!isValidDateKey(candidate)) {
+        return null;
+      }
+      return candidate < todayKey ? `${year + 1}-${pad(month)}-${pad(day)}` : candidate;
+    };
+    const slash = /^(\d{1,2})\/(\d{1,2})$/.exec(word);
+    if (slash) {
+      const date = datedThisYear(Number(slash[1]), Number(slash[2]));
+      return date ? { date, used: 1 } : null;
+    }
+    const month = MONTH_WORDS.indexOf(word.slice(0, 3));
+    if (month !== -1 && word.length >= 3 && /^\d{1,2}$/.test(words[index + 1] || '')) {
+      const date = datedThisYear(month + 1, Number(words[index + 1]));
+      return date ? { date, used: 2 } : null;
+    }
+    return null;
+  }
+
+  function findClassByWords(state, words) {
+    const classes = state.classes.filter((plannerClass) => plannerClass.semesterId === state.currentSemesterId);
+    const byName = classes.find((plannerClass) => {
+      const nameWords = plannerClass.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      return words.some((word) => word.length >= 2 && nameWords.some((nameWord) => nameWord === word || (word.length >= 3 && nameWord.startsWith(word))));
+    });
+    if (byName) {
+      return byName.id;
+    }
+    // A word (3+ letters, not a number) from past assignment titles that only one class uses.
+    const classesByWord = new Map();
+    for (const assignment of state.assignments) {
+      if (assignment.semesterId !== state.currentSemesterId || !assignment.classId) {
+        continue;
+      }
+      for (const word of assignment.title.toLowerCase().split(/[^a-z0-9]+/)) {
+        if (word.length >= 3 && !/^\d+$/.test(word)) {
+          classesByWord.set(word, (classesByWord.get(word) || new Set()).add(assignment.classId));
+        }
+      }
+    }
+    for (const word of words) {
+      const owners = classesByWord.get(word);
+      if (owners && owners.size === 1) {
+        return [...owners][0];
+      }
+    }
+    return null;
+  }
+
+  // { title, classId, date, time }; any of the last three is null when nothing named it.
+  function readQuickAdd(state, text, todayKey) {
+    const original = String(text).trim().split(/\s+/).filter(Boolean);
+    const words = original.map((word) => word.toLowerCase().replace(/[,.!?]+$/, ''));
+    const used = new Array(words.length).fill(false);
+    let date = null;
+    let time = null;
+    for (let index = 0; index < words.length; index += 1) {
+      const foundDate = date ? null : readDate(words, index, todayKey);
+      const foundTime = time || foundDate ? null : readTime(words[index], words[index + 1]);
+      const found = foundDate || foundTime;
+      if (!found) {
+        continue;
+      }
+      if (foundDate) {
+        date = foundDate.date;
+      } else {
+        time = foundTime.time;
+      }
+      used.fill(true, index, index + found.used);
+      // "due", "at", "by", "on", or "next" just before goes too.
+      for (let before = index - 1; before >= 0 && !used[before] && LINK_WORDS.has(words[before]); before -= 1) {
+        used[before] = true;
+      }
+      index += found.used - 1;
+    }
+    const titleWords = original.filter((_, index) => !used[index]);
+    return {
+      title: titleWords.join(' '),
+      classId: findClassByWords(state, words.filter((_, index) => !used[index])),
+      date,
+      time,
+    };
+  }
+
   function quickAddDays(today) {
     return Array.from({ length: 7 }, (_, offset) => {
       const date = addDays(today, offset);
@@ -1631,6 +1773,7 @@ const PlannerModel = (() => {
     daysBetween,
     isValidDateKey,
     NOTE_MAX_LENGTH,
+    readQuickAdd,
     DEFAULT_PLAN_MINUTES,
     workToPlan,
     planWork,

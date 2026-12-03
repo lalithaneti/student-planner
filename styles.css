@@ -1745,6 +1745,12 @@ button:focus-visible {
   color: var(--text);
 }
 
+/* The quick-add box's "✨ Read as: MATH 241 · Fri, Dec 4 · 11:00 AM" line. */
+.quick-add-read {
+  margin: -4px 0 12px;
+  font-size: 0.85rem;
+}
+
 /* Plan my evening: a tray of work that stays in view while scrolling, chips to drag from it,
    and dashed "Plan" blocks on the calendar. */
 .evening-toggle[aria-pressed='true'] {

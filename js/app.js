@@ -4598,6 +4598,39 @@
 
   // A short form on Home for homework mentioned in class: name, class, and day. It's a pop-up box
   // instead of part of Home, because Home redraws every minute and would wipe what's typed.
+  // Typing "calc hw fri 11am" in the title box fills in the class, day, and time as you go.
+  // Anything changed by hand stays as it was set; the rest goes back to how the box opened
+  // when the typed words stop naming it.
+  let quickAddDefaults = null;
+  let quickAddTouched = new Set();
+
+  function quickAddReadText() {
+    return document.getElementById('quick-add-read');
+  }
+
+  function applyQuickAddTyping() {
+    const form = elements.quickAddForm;
+    const read = model.readQuickAdd(state, form.elements.title.value, todayKey());
+    if (!quickAddTouched.has('classId')) {
+      form.elements.classId.value = read.classId || quickAddDefaults.classId;
+    }
+    if (!quickAddTouched.has('dueDate')) {
+      setQuickAddDate(read.date || quickAddDefaults.dueDate);
+    }
+    if (!quickAddTouched.has('dueTime')) {
+      form.elements.dueTime.value = read.time || model.usualDueTime(state, form.elements.classId.value || null);
+    }
+    const found = [
+      read.classId && currentClasses().find((plannerClass) => plannerClass.id === read.classId)?.name,
+      read.date && model.formatDate(read.date),
+      read.time && model.formatTime(read.time),
+    ].filter(Boolean);
+    quickAddReadText().textContent =
+      found.length > 0
+        ? `✨ Read as: ${found.join(' · ')}${read.title !== form.elements.title.value.trim() ? ` · titled “${read.title}”` : ''}`
+        : 'Type the class, day, and time too, and they fill in below.';
+  }
+
   function openQuickAdd() {
     const form = elements.quickAddForm;
     const classes = currentClasses();
@@ -4612,6 +4645,9 @@
       .join('');
     setQuickAddDate(todayKey());
     form.elements.dueTime.value = model.usualDueTime(state, form.elements.classId.value || null);
+    quickAddDefaults = { classId: form.elements.classId.value, dueDate: todayKey() };
+    quickAddTouched = new Set();
+    quickAddReadText().textContent = 'Type the class, day, and time too, and they fill in below.';
     showErrors(elements.quickAddErrors, []);
     elements.quickAddDialog.showModal();
     form.elements.title.focus();
@@ -4628,9 +4664,12 @@
 
   function handleQuickAddChange(event) {
     const form = elements.quickAddForm;
+    if (event.target.name !== 'title') {
+      quickAddTouched.add(event.target.name === 'quickDay' ? 'dueDate' : event.target.name);
+    }
     if (event.target.name === 'quickDay' || event.target.name === 'dueDate') {
       setQuickAddDate(event.target.value);
-    } else if (event.target.name === 'classId') {
+    } else if (event.target.name === 'classId' && !quickAddTouched.has('dueTime')) {
       form.elements.dueTime.value = model.usualDueTime(state, event.target.value || null);
     }
   }
@@ -4638,9 +4677,10 @@
   function handleQuickAddSubmit(event) {
     event.preventDefault();
     const form = elements.quickAddForm;
+    // The title without the day and time words that filled in the boxes.
     const fields = {
       classId: form.elements.classId.value || null,
-      title: form.elements.title.value.trim(),
+      title: model.readQuickAdd(state, form.elements.title.value, todayKey()).title,
       link: '',
       dueTime: form.elements.dueTime.value,
       lateAllowed: true,
@@ -7639,6 +7679,7 @@
   });
   elements.quickAddForm.addEventListener('submit', handleQuickAddSubmit);
   elements.quickAddForm.addEventListener('change', handleQuickAddChange);
+  elements.quickAddForm.elements.title.addEventListener('input', applyQuickAddTyping);
   document.getElementById('quick-add-cancel').addEventListener('click', () => elements.quickAddDialog.close());
   document.getElementById('download-backup').addEventListener('click', downloadBackup);
   elements.restoreBackupInput.addEventListener('change', restoreBackup);
